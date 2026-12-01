@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Modal from './Modal.svelte';
   import NumField from './NumField.svelte';
-  import { settings, type ThemePref, type CursorStyle } from '../stores/settings.svelte';
+  import { settings, UI_SCALES, type ThemePref, type CursorStyle } from '../stores/settings.svelte';
   import { SCHEMES, schemeTheme } from '../theme/schemes';
   import { installedMonoFonts } from '../theme/fonts';
 
@@ -25,6 +25,29 @@
   <div class="grid gap-5">
     <section>
       <h3>Appearance</h3>
+      <div class="mb-3 flex flex-wrap items-center gap-3">
+        <span class="text-muted">Interface size</span>
+        <button
+          class="btn"
+          aria-label="Smaller interface"
+          disabled={settings.uiScale <= UI_SCALES.min}
+          onclick={() => settings.setUiScale(settings.uiScale - UI_SCALES.step)}
+        >
+          A−
+        </button>
+        <output class="min-w-[4ch] text-center font-semibold" aria-live="polite">
+          {Math.round(settings.uiScale * 100)}%
+        </output>
+        <button
+          class="btn"
+          aria-label="Larger interface"
+          disabled={settings.uiScale >= UI_SCALES.max}
+          onclick={() => settings.setUiScale(settings.uiScale + UI_SCALES.step)}
+        >
+          A+
+        </button>
+        <button class="btn btn-ghost" onclick={() => settings.setUiScale(1)}>Reset</button>
+      </div>
       <div class="seg" role="radiogroup" aria-label="App theme">
         {#each THEMES as [v, label]}
           <button
@@ -107,10 +130,10 @@
           onchange={(n) => settings.updateTerminal({ lineHeight: n })}
         />
       </div>
-      {#if fonts.length}<p class="m-0 text-[12px] text-muted">
+      {#if fonts.length}<p class="m-0 text-[13px] text-muted">
           Installed monospace fonts found: {fonts.join(', ')}. Leave empty for the default stack.
         </p>
-      {:else}<p class="m-0 text-[12px] text-muted">Leave empty for the default monospace stack.</p>{/if}
+      {:else}<p class="m-0 text-[13px] text-muted">Leave empty for the default monospace stack.</p>{/if}
       <div class="grid grid-cols-2 gap-3">
         <div class="label">
           Cursor
@@ -151,9 +174,9 @@
           onchange={(e) => settings.updateTerminal({ copyOnSelect: e.currentTarget.checked })}
         /> Copy text to the clipboard when selected
       </label>
-      <p class="m-0 text-[12px] text-muted">
-        Copy with Ctrl+Shift+C, paste with Ctrl+Shift+V. Changes apply immediately and are saved automatically;
-        scrollback applies to new sessions.
+      <p class="m-0 text-[13px] text-muted">
+        Zoom the terminal with Ctrl+= / Ctrl+- / Ctrl+0 or Ctrl+mouse wheel. Copy with Ctrl+Shift+C, paste with
+        Ctrl+Shift+V. Changes apply immediately and are saved automatically; scrollback applies to new sessions.
       </p>
     </section>
 
@@ -168,7 +191,7 @@
 <style>
   h3 {
     margin: 0 0 8px;
-    font-size: 12px;
+    font-size: 13px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
@@ -230,7 +253,7 @@
     display: block;
   }
   .sname {
-    font-size: 12px;
+    font-size: 13px;
   }
   .preview {
     margin-top: 10px;

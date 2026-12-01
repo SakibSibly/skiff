@@ -74,7 +74,7 @@
 <style>
   h3 {
     margin: 0 0 4px;
-    font-size: 12px;
+    font-size: 13px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);

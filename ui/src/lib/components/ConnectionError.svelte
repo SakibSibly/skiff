@@ -58,7 +58,7 @@
   .detail {
     color: var(--fg);
     font-family: ui-monospace, monospace;
-    font-size: 12px;
+    font-size: 13px;
     word-break: break-word;
     opacity: 0.85;
   }

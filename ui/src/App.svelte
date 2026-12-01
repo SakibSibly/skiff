@@ -6,6 +6,7 @@
   import SftpPanel from './lib/components/SftpPanel.svelte';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { getUploadTarget } from './lib/sftp/registry';
+  import { zoomStep } from './lib/util/zoom';
   import Welcome from './lib/components/Welcome.svelte';
   import HostDialog from './lib/components/HostDialog.svelte';
   import ConfirmDialog from './lib/components/ConfirmDialog.svelte';
@@ -32,6 +33,22 @@
   let groupDialog = $state<{ title: string; initial: string; run: (name: string) => Promise<void> } | null>(null);
   let importOpen = $state(false);
   let paletteOpen = $state(false);
+  let hud = $state('');
+  let hudTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function flash(msg: string) {
+    hud = msg;
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => (hud = ''), 1400);
+  }
+  function zoomTerm(step: 1 | -1 | 0) {
+    const size = settings.zoomTerminal(step === 0 ? 'reset' : step);
+    flash(`Terminal font size ${size}px`);
+  }
+  function zoomUi(delta: number) {
+    settings.setUiScale(settings.uiScale + delta);
+    flash(`Interface size ${Math.round(settings.uiScale * 100)}%`);
+  }
   let notice = $state('');
   let dropping = $state(false);
   const dropTarget = $derived(
@@ -46,6 +63,8 @@
   onMount(() => {
     settings.load();
     hostsStore.load();
+    const onHud = (e: Event) => flash((e as CustomEvent<string>).detail);
+    window.addEventListener('skiff-hud', onHud);
     let unlisten: (() => void) | undefined;
     // OS file drag-and-drop gives real paths (not available to plain HTML5 drop events).
     getCurrentWebview()
@@ -68,11 +87,22 @@
       })
       .then((u) => (unlisten = u))
       .catch(() => {});
-    return () => unlisten?.();
+    return () => {
+      unlisten?.();
+      window.removeEventListener('skiff-hud', onHud);
+    };
   });
 
   $effect(() => {
     document.documentElement.dataset.theme = settings.resolved;
+  });
+
+  // Whole-interface zoom (text, icons and spacing scale together).
+  $effect(() => {
+    const scale = settings.uiScale;
+    getCurrentWebview()
+      .setZoom(scale)
+      .catch(() => {});
   });
 
   function connectHost(h: Host) {
@@ -139,6 +169,29 @@
       hint: `now: ${settings.theme}`,
       run: () => settings.cycleTheme(),
     },
+    { id: 'zoom-in', label: 'Terminal: increase font size', hint: 'Ctrl+=', run: () => zoomTerm(1) },
+    { id: 'zoom-out', label: 'Terminal: decrease font size', hint: 'Ctrl+-', run: () => zoomTerm(-1) },
+    { id: 'zoom-reset', label: 'Terminal: reset font size', hint: 'Ctrl+0', run: () => zoomTerm(0) },
+    {
+      id: 'ui-bigger',
+      label: 'Interface: larger',
+      hint: `${Math.round(settings.uiScale * 100)}%`,
+      run: () => zoomUi(0.1),
+    },
+    {
+      id: 'ui-smaller',
+      label: 'Interface: smaller',
+      hint: `${Math.round(settings.uiScale * 100)}%`,
+      run: () => zoomUi(-0.1),
+    },
+    {
+      id: 'ui-reset',
+      label: 'Interface: reset size',
+      run: () => {
+        settings.setUiScale(1);
+        flash('Interface size 100%');
+      },
+    },
     { id: 'sidebar', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => settings.toggleSidebar() },
     { id: 'import', label: 'Import hosts from ~/.ssh/config', run: () => (importOpen = true) },
     ...(tabsStore.active
@@ -172,6 +225,12 @@
   ]);
 
   function onkeydown(e: KeyboardEvent) {
+    const z = zoomStep(e);
+    if (z !== null && !settings.settingsOpen && !paletteOpen) {
+      e.preventDefault();
+      zoomTerm(z);
+      return;
+    }
     if (e.key === ',' && (e.ctrlKey || e.metaKey) && !e.altKey) {
       e.preventDefault();
       settings.settingsOpen = true;
@@ -273,7 +332,7 @@
         />
       {/if}
     </div>
-    <footer class="flex h-6 items-center gap-3 border-t border-line bg-surface px-3 text-[12px] text-muted">
+    <footer class="flex h-6 items-center gap-3 border-t border-line bg-surface px-3 text-[13px] text-muted">
       {#if tabsStore.active}
         <span>{tabsStore.active.params.username}@{tabsStore.active.params.host}:{tabsStore.active.params.port}</span>
         <span>{tabsStore.active.status}</span>
@@ -338,6 +397,15 @@
   >
     {#if tabsStore.active?.sessionId}Drop files or folders to upload to {dropTarget?.cwd() ||
         'the remote home folder'}{:else}Connect to a host to upload files{/if}
+  </div>
+{/if}
+{#if hud}
+  <div
+    class="pointer-events-none fixed bottom-10 right-5 z-[80] rounded-full border border-line bg-surface px-4 py-1.5 text-[14px] shadow-md"
+    role="status"
+    aria-live="polite"
+  >
+    {hud}
   </div>
 {/if}
 {#if notice}

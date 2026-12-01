@@ -17,7 +17,7 @@ export interface TerminalPrefs {
 export const DEFAULT_TERMINAL: TerminalPrefs = {
   scheme: 'default',
   fontFamily: '',
-  fontSize: 14,
+  fontSize: 15,
   lineHeight: 1.15,
   cursorStyle: 'block',
   cursorBlink: true,
@@ -28,6 +28,10 @@ export const DEFAULT_TERMINAL: TerminalPrefs = {
 const clamp = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 
+export const UI_SCALES = { min: 0.8, max: 2, step: 0.1 };
+export const clampScale = (v: number) =>
+  Math.round(Math.min(UI_SCALES.max, Math.max(UI_SCALES.min, Number.isFinite(v) ? v : 1)) * 10) / 10;
+
 /** Validate untrusted stored values; anything invalid falls back to the default. */
 export function sanitizeTerminal(raw: unknown): TerminalPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -35,7 +39,7 @@ export function sanitizeTerminal(raw: unknown): TerminalPrefs {
   return {
     scheme: typeof r.scheme === 'string' ? r.scheme : d.scheme,
     fontFamily: typeof r.fontFamily === 'string' ? r.fontFamily.slice(0, 200) : d.fontFamily,
-    fontSize: Math.round(clamp(r.fontSize, 8, 32, d.fontSize)),
+    fontSize: Math.round(clamp(r.fontSize, 8, 48, d.fontSize)),
     lineHeight: clamp(r.lineHeight, 1, 2, d.lineHeight),
     cursorStyle: r.cursorStyle === 'bar' || r.cursorStyle === 'underline' ? r.cursorStyle : 'block',
     cursorBlink: typeof r.cursorBlink === 'boolean' ? r.cursorBlink : d.cursorBlink,
@@ -51,6 +55,8 @@ class SettingsStore {
   sftpHeight = $state(320);
   terminal = $state<TerminalPrefs>({ ...DEFAULT_TERMINAL });
   settingsOpen = $state(false);
+  /** Whole-interface zoom (webview zoom factor). */
+  uiScale = $state(1);
 
   resolved = $derived<'light' | 'dark'>(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
 
@@ -71,6 +77,7 @@ class SettingsStore {
       if (typeof s.sidebar_open === 'boolean') this.sidebarOpen = s.sidebar_open;
       if (typeof s.sftp_height === 'number') this.sftpHeight = s.sftp_height;
       this.terminal = sanitizeTerminal(s.terminal);
+      if (typeof s.ui_scale === 'number') this.uiScale = clampScale(s.ui_scale);
     } catch {
       /* defaults */
     }
@@ -90,6 +97,18 @@ class SettingsStore {
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => setSettings({ terminal: $state.snapshot(this.terminal) }).catch(() => {}), 300);
   }
+  /** Terminal font zoom (Ctrl+= / Ctrl+- / Ctrl+0). Returns the new size. */
+  zoomTerminal(delta: number | 'reset'): number {
+    const size = delta === 'reset' ? DEFAULT_TERMINAL.fontSize : this.terminal.fontSize + delta;
+    this.updateTerminal({ fontSize: size });
+    return this.terminal.fontSize;
+  }
+
+  setUiScale(scale: number) {
+    this.uiScale = clampScale(scale);
+    setSettings({ ui_scale: this.uiScale }).catch(() => {});
+  }
+
   resetTerminal() {
     this.updateTerminal({ ...DEFAULT_TERMINAL });
   }

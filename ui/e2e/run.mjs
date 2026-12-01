@@ -100,6 +100,7 @@ try {
     haveWl = false;
   }
   if (haveWl) {
+    await shot('05b-before-clipboard');
     execFileSync('wl-copy', ['--clear'], { stdio: 'ignore' });
     await s.call('POST', '/actions', {
       actions: [
@@ -108,7 +109,7 @@ try {
           id: 'm4',
           parameters: { pointerType: 'mouse' },
           actions: [
-            { type: 'pointerMove', duration: 0, origin: 'viewport', x: 450, y: 77 },
+            { type: 'pointerMove', duration: 0, origin: 'viewport', x: 450, y: 83 },
             ...[0, 1, 2].flatMap(() => [
               { type: 'pointerDown', button: 0 },
               { type: 'pointerUp', button: 0 },
@@ -221,6 +222,19 @@ try {
   }
   await shot('10-light');
 
+  log('terminal zoom: Ctrl+= / Ctrl+- / Ctrl+0');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  const hud = () => s.exec('return document.querySelector("[aria-live=polite][role=status]")?.textContent ?? ""');
+  await s.chord(['Control', '=']);
+  await s.waitFor(async () => (await hud()).includes('16px'), 'zoom in to 16px');
+  await shot('10b-zoomed-in');
+  await s.chord(['Control', '-']);
+  await s.waitFor(async () => (await hud()).includes('15px'), 'zoom out to 15px');
+  await s.chord(['Control', '-']);
+  await s.waitFor(async () => (await hud()).includes('14px'), 'zoom out to 14px');
+  await s.chord(['Control', '0']);
+  await s.waitFor(async () => (await hud()).includes('15px'), 'reset to 15px');
+
   log('command palette -> settings');
   await s.exec('document.activeElement && document.activeElement.blur()');
   await s.chord(['Control', 'Shift', 'P']);
@@ -231,8 +245,13 @@ try {
   await s.waitText('h2', 'Settings');
 
   log('pick Dracula, font size 18 (live, persisted)');
-  await s.click(await s.xpath('//div[@role="dialog"]//button[@role="radio"][contains(., "Dracula")]'));
+  const dracula = await s.xpath('//div[@role="dialog"]//button[@role="radio"][contains(., "Dracula")]');
+  await s.exec('arguments[0].scrollIntoView({ block: "center" })', [
+    { 'element-6066-11e4-a52e-4f735466cecf': dracula },
+  ]);
+  await s.click(dracula);
   const size = await s.css('div[role=dialog] input[type=number][min="8"]');
+  await s.exec('arguments[0].scrollIntoView({ block: "center" })', [{ 'element-6066-11e4-a52e-4f735466cecf': size }]);
   await s.clear(size);
   await s.type(size, '18'); // typing "1" then "8" must not be rewritten mid-way
   if ((await s.exec('return document.querySelector("div[role=dialog] input[type=number][min=\'8\']").value')) !== '18')
@@ -240,6 +259,29 @@ try {
   await shot('12-settings-dracula');
   await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Done"]'));
   await new Promise((r) => setTimeout(r, 700)); // debounce save
+
+  log('interface size: larger via settings (webview zoom)');
+  await s.chord(['Control', ',']);
+  await s.waitText('h2', 'Settings');
+  const w0 = await s.exec('return window.innerWidth');
+  for (let i = 0; i < 2; i++) {
+    // JS click: WebKitWebDriver's pointer coordinates are unreliable once page zoom changes.
+    await s.exec('document.querySelector(\'button[aria-label="Larger interface"]\').click()');
+    await new Promise((r) => setTimeout(r, 400)); // let the zoom apply before the next click
+  }
+  await s.waitFor(
+    async () => (await s.exec('return window.innerWidth')) < w0 * 0.9,
+    'viewport shrinks with zoom',
+    3000,
+  );
+  await shot('12b-interface-120');
+  await s.exec(
+    "[...document.querySelectorAll('div[role=dialog] button')].find((b) => b.textContent.trim() === 'Reset').click()",
+  );
+  await s.waitFor(async () => (await s.exec('return window.innerWidth')) === w0, 'zoom reset');
+  await s.exec(
+    "[...document.querySelectorAll('div[role=dialog] button')].find((b) => b.textContent.trim() === 'Done').click()",
+  );
 
   log('error state: connection refused');
   await s.chord(['Control', 'Shift', 'T']);

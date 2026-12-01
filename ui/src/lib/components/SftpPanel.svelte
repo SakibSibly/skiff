@@ -605,7 +605,7 @@
   {@const c = conflicts[0]}
   <Modal title="File already exists" width={460}>
     <p class="m-0"><b>{c.name}</b> already exists in the destination.</p>
-    <p class="m-0 break-all text-[12px] text-muted">{c.path}</p>
+    <p class="m-0 break-all text-[13px] text-muted">{c.path}</p>
     <label class="flex items-center gap-2">
       <input type="checkbox" bind:checked={applyAll} /> Apply to the rest of this transfer
     </label>
@@ -702,7 +702,7 @@
   .head {
     border-bottom: 1px solid var(--line);
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
   }
   .hbtn {
     background: none;
@@ -751,7 +751,7 @@
   }
   .cell.mode {
     font-family: ui-monospace, monospace;
-    font-size: 12px;
+    font-size: 13px;
   }
   :global(.dir) {
     color: var(--accent);
@@ -818,7 +818,7 @@
     background: var(--muted);
   }
   .tmeta {
-    font-size: 11.5px;
+    font-size: 13px;
   }
   .muted {
     color: var(--muted);

@@ -10,6 +10,7 @@
   import ConnectionError from './ConnectionError.svelte';
   import { schemeTheme } from '../theme/schemes';
   import { toFontStack } from '../theme/fonts';
+  import { isZoomKey } from '../util/zoom';
   import {
     openSession,
     writeSession,
@@ -234,8 +235,23 @@
         if (k === 'V') return false;
         if ('TWBKPF'.includes(k)) return false;
       }
+      // Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 zoom the terminal font (handled by the window, not the shell).
+      if (isZoomKey(ev)) return false;
       return !(ev.ctrlKey && ev.key === 'Tab');
     });
+    // Ctrl + mouse wheel zooms the font like other terminals.
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        settings.zoomTerminal(e.deltaY < 0 ? 1 : -1);
+        window.dispatchEvent(
+          new CustomEvent('skiff-hud', { detail: `Terminal font size ${settings.terminal.fontSize}` }),
+        );
+      },
+      { passive: false },
+    );
     term.onSelectionChange(() => {
       if (settings.terminal.copyOnSelect && term.hasSelection()) copyText(term.getSelection());
     });
@@ -297,7 +313,7 @@
           <input type="checkbox" bind:checked={acknowledged} />
           <span>I understand the risk and have verified this change with the server's administrator.</span>
         </label>
-        <p class="m-0 text-[12px] text-muted">
+        <p class="m-0 text-[13px] text-muted">
           The new key will not be saved. To trust it permanently, update your known_hosts file.
         </p>
         <div class="flex justify-end gap-2">

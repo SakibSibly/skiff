@@ -210,7 +210,7 @@
 <style>
   .err {
     color: var(--danger);
-    font-size: 12px;
+    font-size: 13px;
   }
   [aria-invalid='true'] {
     border-color: var(--danger);
@@ -224,7 +224,7 @@
     display: grid;
     place-items: center;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 13px;
     padding: 0;
   }
   .swatch.sel {

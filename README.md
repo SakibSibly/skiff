@@ -25,6 +25,8 @@ Rocky, Alma and openSUSE. No account, no telemetry: nothing leaves your machine 
   from your file manager, download, rename, permissions, delete, and a transfer queue with progress, speed, ETA,
   cancel and overwrite/skip/keep-both conflict handling. Transfers stream, so memory stays flat.
 - **Credentials**: passwords and key passphrases live in the system keyring (Secret Service), never on disk.
+- **Accessibility**: larger default text, a whole-interface size setting (80-200%), terminal zoom with
+  `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, keyboard-operable dialogs, focus rings and reduced-motion support.
 - **Themes and settings**: light/dark/system, seven terminal colour schemes, font, size, line height, cursor,
   scrollback; applied live and persisted.
 - **Command palette** (`Ctrl+Shift+P`): connect, switch tabs, toggle SFTP, settings, theme.
@@ -73,6 +75,7 @@ The package depends on `webkit2gtk4.1`, `gtk3`, `sqlite-libs` and `libsecret`, a
 | Toggle sidebar | `Ctrl+B` |
 | Settings | `Ctrl+,` |
 | Copy / paste in the terminal | `Ctrl+Shift+C` / `Ctrl+Shift+V` |
+| Terminal font bigger / smaller / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` (or `Ctrl` + mouse wheel) |
 
 Plain `Ctrl+K/T/W/B` only act when focus is outside the terminal, because they are shell keys
 (`Ctrl+W` deletes a word). The `Ctrl+Shift` variants work everywhere.

@@ -73,7 +73,7 @@
         aria-invalid={value === null}
         inputmode="numeric"
       />
-      {#if value === null}<span class="text-danger text-[12px]">Enter 3–4 octal digits (0–7), e.g. 755</span>{/if}
+      {#if value === null}<span class="text-danger text-[13px]">Enter 3–4 octal digits (0–7), e.g. 755</span>{/if}
     </label>
     <div class="flex justify-end gap-2">
       <button type="button" class="btn" onclick={oncancel}>Cancel</button>

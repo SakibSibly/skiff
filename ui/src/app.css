@@ -155,7 +155,7 @@ body {
   display: grid;
   gap: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {

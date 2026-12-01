@@ -146,7 +146,7 @@
   }
   .hint {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
   }
   .empty {
     margin: 0;

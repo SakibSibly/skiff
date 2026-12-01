@@ -98,7 +98,7 @@
     <span class="dot" style:background={h.color || 'var(--muted)'}></span>
     <div class="min-w-0 flex-1">
       <div class="truncate font-medium">{h.label}</div>
-      <div class="truncate text-[12px] text-muted">
+      <div class="truncate text-[13px] text-muted">
         {h.username}@{h.hostname}{h.port !== 22 ? ':' + h.port : ''}{h.last_connected_at
           ? ' · ' + ago(h.last_connected_at)
           : ''}
@@ -134,7 +134,7 @@
           <ChevronRight size={14} class="chev {collapsed[g.id] ? '' : 'open'}" />
           <Folder size={14} />
           <span class="truncate">{g.name}</span>
-          <span class="text-muted text-[11px]">{groupHosts(g.id).length}</span>
+          <span class="text-muted text-[13px]">{groupHosts(g.id).length}</span>
         </button>
         <div class="actions">
           <button
@@ -244,7 +244,7 @@
     flex: none;
   }
   .tag {
-    font-size: 10.5px;
+    font-size: 13px;
     padding: 0 6px;
     border-radius: 99px;
     background: var(--surface-2);
@@ -297,7 +297,7 @@
   }
   kbd {
     margin-left: auto;
-    font-size: 11px;
+    font-size: 13px;
     color: var(--muted);
   }
 </style>

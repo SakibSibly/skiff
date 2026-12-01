@@ -133,7 +133,7 @@ describe('sanitizeTerminal', () => {
   });
   it('clamps ranges', () => {
     const s = sanitizeTerminal({ fontSize: 500, lineHeight: 0.2, scrollback: 5 });
-    expect(s.fontSize).toBe(32);
+    expect(s.fontSize).toBe(48);
     expect(s.lineHeight).toBe(1);
     expect(s.scrollback).toBe(1000);
   });
@@ -152,5 +152,34 @@ describe('sanitizeTerminal', () => {
       cursorBlink: false,
       copyOnSelect: true,
     });
+  });
+});
+
+import { zoomStep } from './zoom';
+import { clampScale } from '../stores/settings.svelte';
+
+describe('zoomStep', () => {
+  const ev = (o: object) => ({ ctrlKey: true, altKey: false, metaKey: false, key: '', code: '', ...o });
+  it('recognises zoom chords', () => {
+    expect(zoomStep(ev({ key: '=' }))).toBe(1);
+    expect(zoomStep(ev({ key: '+' }))).toBe(1);
+    expect(zoomStep(ev({ code: 'NumpadAdd', key: '+' }))).toBe(1);
+    expect(zoomStep(ev({ key: '-' }))).toBe(-1);
+    expect(zoomStep(ev({ code: 'NumpadSubtract', key: '-' }))).toBe(-1);
+    expect(zoomStep(ev({ key: '0' }))).toBe(0);
+  });
+  it('ignores everything else', () => {
+    expect(zoomStep(ev({ key: 'a' }))).toBeNull();
+    expect(zoomStep(ev({ key: '=', ctrlKey: false }))).toBeNull();
+    expect(zoomStep(ev({ key: '=', altKey: true }))).toBeNull();
+  });
+});
+
+describe('clampScale', () => {
+  it('keeps the interface scale in a usable range', () => {
+    expect(clampScale(0.1)).toBe(0.8);
+    expect(clampScale(9)).toBe(2);
+    expect(clampScale(1.25)).toBe(1.3);
+    expect(clampScale(NaN)).toBe(1);
   });
 });
