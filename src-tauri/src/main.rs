@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod interaction;
 
 fn main() {
     if std::env::args().any(|a| a == "--version" || a == "-V") {
@@ -15,9 +16,11 @@ fn main() {
             commands::session_resize,
             commands::session_close,
             commands::session_ack,
-            commands::bench_config,
-            commands::bench_report,
-            commands::bench_log
+            commands::hostkey_respond,
+            commands::kbd_respond,
+            commands::secret_set,
+            commands::secret_delete,
+            commands::secret_exists,
         ])
         .run(tauri::generate_context!())
         .expect("error while running skiff");

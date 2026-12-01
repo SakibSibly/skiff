@@ -1,18 +1,30 @@
 //! SSH session: one tokio task per session, driven through a command channel.
 //!
-//! M0 spike: password auth only, host keys are NOT verified yet (M1 adds known_hosts).
+//! Flow: connect -> host key verification (known_hosts, with UI interaction)
+//! -> authentication (password / key / agent, keyboard-interactive fallback)
+//! -> PTY shell. Output and status are delivered as [`SessionEvent`]s.
 
 use std::fmt;
-use std::sync::Arc;
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use russh::client::{self, Handler};
-use russh::keys::PublicKeyOrCertificate;
-use russh::{ChannelMsg, Disconnect};
+use russh::client::{self, Handler, KeyboardInteractiveAuthResponse};
+use russh::keys::agent::client::AgentClient;
+use russh::keys::{self, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
+use russh::{ChannelMsg, Disconnect, MethodKind};
 use tokio::sync::mpsc;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use crate::error::{CoreError, Result};
+use crate::known_hosts::{self, HostKeyStatus};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SessionId(pub Uuid);
@@ -29,13 +41,13 @@ impl Default for SessionId {
     }
 }
 
-/// Password wrapper whose Debug output is redacted.
+/// Secret string: zeroized on drop, Debug output redacted.
 #[derive(Clone)]
-pub struct Secret(String);
+pub struct Secret(Zeroizing<String>);
 
 impl Secret {
     pub fn new(s: impl Into<String>) -> Self {
-        Self(s.into())
+        Self(Zeroizing::new(s.into()))
     }
     pub fn expose(&self) -> &str {
         &self.0
@@ -49,13 +61,74 @@ impl fmt::Debug for Secret {
 }
 
 #[derive(Debug, Clone)]
+pub enum AuthMethod {
+    Password(Secret),
+    Key {
+        path: PathBuf,
+        passphrase: Option<Secret>,
+    },
+    Agent,
+}
+
+#[derive(Debug, Clone)]
 pub struct ConnectParams {
     pub host: String,
     pub port: u16,
     pub username: String,
-    pub password: Secret,
+    pub auth: AuthMethod,
     pub cols: u16,
     pub rows: u16,
+    /// Override for tests; `None` = `~/.ssh/known_hosts`.
+    pub known_hosts: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
+pub struct HostKeyInfo {
+    pub host: String,
+    pub port: u16,
+    pub key_type: String,
+    pub fingerprint_sha256: String,
+    pub is_changed: bool,
+    pub old_fingerprint: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct HostKeyDecision {
+    pub accept: bool,
+    /// Ignored for changed keys: a mismatch is never persisted automatically.
+    pub persist: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct KbdPrompt {
+    pub text: String,
+    pub echo: bool,
+}
+
+/// User interaction hooks (implemented by the UI adapter).
+pub trait Interaction: Send + Sync {
+    fn host_key(&self, info: HostKeyInfo) -> BoxFuture<HostKeyDecision>;
+    /// `None` = user cancelled.
+    fn keyboard_interactive(
+        &self,
+        name: String,
+        instructions: String,
+        prompts: Vec<KbdPrompt>,
+    ) -> BoxFuture<Option<Vec<String>>>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    Connecting,
+    Authenticating,
+    Connected,
+    Disconnected { reason: Option<String> },
+}
+
+#[derive(Debug)]
+pub enum SessionEvent {
+    Status(Status),
+    Data(Vec<u8>),
 }
 
 enum Cmd {
@@ -87,38 +160,276 @@ impl SessionHandle {
     }
 }
 
-struct Client;
+struct Client {
+    host: String,
+    port: u16,
+    known_hosts: Option<PathBuf>,
+    interaction: Arc<dyn Interaction>,
+    /// Why we refused the key (surfaced as the connect error).
+    rejection: Arc<Mutex<Option<CoreError>>>,
+}
+
+impl Client {
+    fn reject(&self, e: CoreError) -> std::result::Result<bool, russh::Error> {
+        *self.rejection.lock().unwrap() = Some(e);
+        Ok(false)
+    }
+}
 
 impl Handler for Client {
     type Error = russh::Error;
 
     async fn check_server_key(
         &mut self,
-        _key: &PublicKeyOrCertificate,
+        key: &PublicKeyOrCertificate,
     ) -> std::result::Result<bool, Self::Error> {
-        // TODO(M1): verify against known_hosts. Spike only.
+        let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
+            return self.reject(CoreError::KnownHosts(
+                "host certificates are not supported yet".into(),
+            ));
+        };
+        let path = match self
+            .known_hosts
+            .clone()
+            .map(Ok)
+            .unwrap_or_else(known_hosts::default_path)
+        {
+            Ok(p) => p,
+            Err(e) => return self.reject(e),
+        };
+        let status = match known_hosts::check(&path, &self.host, self.port, key) {
+            Ok(s) => s,
+            Err(e) => return self.reject(e),
+        };
+        let (is_changed, old, line) = match &status {
+            HostKeyStatus::Known => return Ok(true),
+            HostKeyStatus::Unknown => (false, None, 0),
+            HostKeyStatus::Changed {
+                old_fingerprint,
+                line,
+            } => (true, Some(old_fingerprint.clone()), *line),
+        };
+        let decision = self
+            .interaction
+            .host_key(HostKeyInfo {
+                host: self.host.clone(),
+                port: self.port,
+                key_type: key.algorithm().to_string(),
+                fingerprint_sha256: known_hosts::fingerprint(key),
+                is_changed,
+                old_fingerprint: old,
+            })
+            .await;
+        if !decision.accept {
+            return self.reject(if is_changed {
+                CoreError::HostKeyChanged {
+                    host: self.host.clone(),
+                    line,
+                }
+            } else {
+                CoreError::HostKeyRejected
+            });
+        }
+        if decision.persist && !is_changed {
+            if let Err(e) = known_hosts::learn(&path, &self.host, self.port, key) {
+                return self.reject(e);
+            }
+        }
         Ok(true)
     }
 }
 
-/// Connect, authenticate, open a PTY shell. PTY output is sent on `output`;
-/// the sender is dropped when the session ends.
-pub async fn open(params: ConnectParams, output: mpsc::Sender<Vec<u8>>) -> Result<SessionHandle> {
+fn map_connect_err(e: russh::Error, host: &str) -> CoreError {
+    if let russh::Error::IO(io) = &e {
+        let msg = io.to_string();
+        if io.kind() == std::io::ErrorKind::ConnectionRefused {
+            return CoreError::ConnectionRefused(host.to_string());
+        }
+        if msg.contains("lookup") || msg.contains("Name or service") || msg.contains("resolve") {
+            return CoreError::Dns(host.to_string());
+        }
+        if io.kind() == std::io::ErrorKind::TimedOut {
+            return CoreError::Timeout;
+        }
+        return CoreError::Connect(msg);
+    }
+    CoreError::Ssh(e)
+}
+
+type Handle = client::Handle<Client>;
+
+async fn auth_keyboard_interactive(
+    handle: &mut Handle,
+    user: &str,
+    interaction: &dyn Interaction,
+    auto_password: Option<&Secret>,
+) -> Result<bool> {
+    let mut resp = handle
+        .authenticate_keyboard_interactive_start(user, None)
+        .await?;
+    for _ in 0..8 {
+        match resp {
+            KeyboardInteractiveAuthResponse::Success => return Ok(true),
+            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+            KeyboardInteractiveAuthResponse::InfoRequest {
+                name,
+                instructions,
+                prompts,
+            } => {
+                let answers = if prompts.is_empty() {
+                    vec![]
+                } else if let (Some(pw), 1, false) = (
+                    auto_password,
+                    prompts.len(),
+                    prompts.first().is_some_and(|p| p.echo),
+                ) {
+                    // Common PAM case: a single hidden "Password:" prompt.
+                    vec![pw.expose().to_string()]
+                } else {
+                    let ps = prompts
+                        .into_iter()
+                        .map(|p| KbdPrompt {
+                            text: p.prompt,
+                            echo: p.echo,
+                        })
+                        .collect();
+                    interaction
+                        .keyboard_interactive(name, instructions, ps)
+                        .await
+                        .ok_or(CoreError::Cancelled)?
+                };
+                resp = handle
+                    .authenticate_keyboard_interactive_respond(answers)
+                    .await?;
+            }
+        }
+    }
+    Ok(false)
+}
+
+async fn authenticate(
+    handle: &mut Handle,
+    p: &ConnectParams,
+    interaction: &dyn Interaction,
+) -> Result<()> {
+    let user = p.username.as_str();
+    match &p.auth {
+        AuthMethod::Password(pw) => {
+            let r = handle.authenticate_password(user, pw.expose()).await?;
+            if r.success() {
+                return Ok(());
+            }
+            let kbd_offered = match &r {
+                client::AuthResult::Failure {
+                    remaining_methods, ..
+                } => remaining_methods.contains(&MethodKind::KeyboardInteractive),
+                _ => false,
+            };
+            if kbd_offered && auth_keyboard_interactive(handle, user, interaction, Some(pw)).await?
+            {
+                return Ok(());
+            }
+            Err(CoreError::AuthFailed)
+        }
+        AuthMethod::Key { path, passphrase } => {
+            let key = keys::load_secret_key(path, passphrase.as_ref().map(|s| s.expose()))
+                .map_err(|e| match (&e, passphrase) {
+                    (keys::Error::KeyIsEncrypted, None) => CoreError::PassphraseRequired,
+                    (_, Some(_))
+                        if matches!(e, keys::Error::KeyIsEncrypted | keys::Error::SshKey(_)) =>
+                    {
+                        CoreError::BadPassphrase
+                    }
+                    _ => CoreError::BadKey(e.to_string()),
+                })?;
+            let hash = handle.best_supported_rsa_hash().await?.flatten();
+            let r = handle
+                .authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
+                .await?;
+            if r.success() {
+                Ok(())
+            } else {
+                Err(CoreError::AuthFailed)
+            }
+        }
+        AuthMethod::Agent => {
+            let mut agent = AgentClient::connect_env()
+                .await
+                .map_err(|e| CoreError::AgentUnavailable(e.to_string()))?;
+            let ids = agent
+                .request_identities()
+                .await
+                .map_err(|e| CoreError::AgentUnavailable(e.to_string()))?;
+            let hash = handle.best_supported_rsa_hash().await?.flatten();
+            let mut tried = false;
+            for id in ids {
+                let russh::keys::agent::AgentIdentity::PublicKey { key, .. } = id else {
+                    continue;
+                };
+                tried = true;
+                let r = handle
+                    .authenticate_publickey_with(user, key, hash, &mut agent)
+                    .await
+                    .map_err(|e| CoreError::AgentUnavailable(e.to_string()))?;
+                if r.success() {
+                    return Ok(());
+                }
+            }
+            Err(if tried {
+                CoreError::AuthFailed
+            } else {
+                CoreError::AgentEmpty
+            })
+        }
+    }
+}
+
+async fn send_status(events: &mpsc::Sender<SessionEvent>, s: Status) {
+    let _ = events.send(SessionEvent::Status(s)).await;
+}
+
+/// Connect, verify host key, authenticate, open a PTY shell.
+/// Events are sent on `events`; a `Disconnected` status is always the last event
+/// of a session that reached `Connected`.
+pub async fn open(
+    params: ConnectParams,
+    interaction: Arc<dyn Interaction>,
+    events: mpsc::Sender<SessionEvent>,
+) -> Result<SessionHandle> {
+    send_status(&events, Status::Connecting).await;
+
     let config = Arc::new(client::Config {
         inactivity_timeout: None,
         keepalive_interval: Some(Duration::from_secs(30)),
         ..Default::default()
     });
-    let mut handle = client::connect(config, (params.host.as_str(), params.port), Client)
-        .await
-        .map_err(|e| CoreError::Connect(e.to_string()))?;
+    let rejection = Arc::new(Mutex::new(None));
+    let handler = Client {
+        host: params.host.clone(),
+        port: params.port,
+        known_hosts: params.known_hosts.clone(),
+        interaction: interaction.clone(),
+        rejection: rejection.clone(),
+    };
 
-    let auth = handle
-        .authenticate_password(&params.username, params.password.expose())
-        .await?;
-    if !auth.success() {
-        return Err(CoreError::AuthFailed);
-    }
+    let connected = tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        client::connect(config, (params.host.as_str(), params.port), handler),
+    )
+    .await
+    .map_err(|_| CoreError::Timeout)?;
+    let mut handle = match connected {
+        Ok(h) => h,
+        Err(e) => {
+            if let Some(r) = rejection.lock().unwrap().take() {
+                return Err(r);
+            }
+            return Err(map_connect_err(e, &params.host));
+        }
+    };
+
+    send_status(&events, Status::Authenticating).await;
+    authenticate(&mut handle, &params, interaction.as_ref()).await?;
 
     let mut channel = handle.channel_open_session().await?;
     channel
@@ -133,28 +444,46 @@ pub async fn open(params: ConnectParams, output: mpsc::Sender<Vec<u8>>) -> Resul
         )
         .await?;
     channel.request_shell(false).await?;
+    send_status(&events, Status::Connected).await;
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Cmd>();
     let id = SessionId::new();
 
     tokio::spawn(async move {
+        let mut reason: Option<String> = None;
         loop {
             tokio::select! {
                 cmd = rx.recv() => match cmd {
-                    Some(Cmd::Write(d)) => { if channel.data(&d[..]).await.is_err() { break; } }
+                    Some(Cmd::Write(d)) => {
+                        if channel.data(&d[..]).await.is_err() {
+                            reason = Some("connection lost".into());
+                            break;
+                        }
+                    }
                     Some(Cmd::Resize(c, r)) => { let _ = channel.window_change(c as u32, r as u32, 0, 0).await; }
                     Some(Cmd::Close) | None => break,
                 },
                 msg = channel.wait() => match msg {
                     Some(ChannelMsg::Data { data }) | Some(ChannelMsg::ExtendedData { data, .. }) => {
-                        if output.send(data.to_vec()).await.is_err() { break; }
+                        if events.send(SessionEvent::Data(data.to_vec())).await.is_err() { break; }
                     }
-                    Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => break,
+                    Some(ChannelMsg::ExitStatus { exit_status }) => {
+                        reason = Some(format!("remote shell exited with status {exit_status}"));
+                    }
+                    Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) => {
+                        reason.get_or_insert_with(|| "closed by remote host".into());
+                        break;
+                    }
+                    None => {
+                        reason.get_or_insert_with(|| "connection lost".into());
+                        break;
+                    }
                     _ => {}
                 },
             }
         }
         let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
+        send_status(&events, Status::Disconnected { reason }).await;
     });
 
     Ok(SessionHandle { id, tx })
@@ -170,12 +499,18 @@ mod tests {
             host: "h".into(),
             port: 22,
             username: "u".into(),
-            password: Secret::new("hunter2"),
+            auth: AuthMethod::Key {
+                path: "/k".into(),
+                passphrase: Some(Secret::new("hunter2")),
+            },
             cols: 80,
             rows: 24,
+            known_hosts: None,
         };
         let s = format!("{p:?}");
         assert!(!s.contains("hunter2"));
         assert!(s.contains("redacted"));
+        let p2 = AuthMethod::Password(Secret::new("hunter3"));
+        assert!(!format!("{p2:?}").contains("hunter3"));
     }
 }
