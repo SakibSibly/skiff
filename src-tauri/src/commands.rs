@@ -7,10 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use skiff_core::secrets::{KeyringStore, SecretKind, SecretStore};
+use skiff_core::hosts::{Group, Host, HostInput, HostStore};
+use skiff_core::secrets::{delete_host_secrets, KeyringStore, SecretKind, SecretStore};
 use skiff_core::session::{
     self, AuthMethod, ConnectParams, HostKeyDecision, Secret, SessionEvent, SessionHandle,
 };
+use skiff_core::ssh_config::{self, ImportReport};
 use skiff_core::CoreError;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::State;
@@ -27,16 +29,29 @@ pub struct AppState {
     sessions: Mutex<HashMap<String, Entry>>,
     pending: Arc<Pending>,
     secrets: Arc<dyn SecretStore>,
+    store: Arc<HostStore>,
 }
 
-impl Default for AppState {
-    fn default() -> Self {
-        Self {
+impl AppState {
+    /// Opens (and migrates) the SQLite database at `$XDG_DATA_HOME/skiff/skiff.db`.
+    pub fn new() -> Result<Self, CoreError> {
+        let path = dirs_path()?;
+        Ok(Self {
             sessions: Mutex::default(),
             pending: Arc::default(),
             secrets: Arc::new(KeyringStore),
-        }
+            store: Arc::new(HostStore::open(&path)?),
+        })
     }
+}
+
+fn dirs_path() -> Result<PathBuf, CoreError> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .ok_or_else(|| CoreError::Invalid("cannot locate the data directory".into()))?;
+    Ok(base.join("skiff").join("skiff.db"))
 }
 
 /// Output flow control: bytes in flight to the UI, woken by `session_ack`.
@@ -144,6 +159,7 @@ pub async fn session_open(
     events: Channel<UiEvent>,
 ) -> Result<String, AppError> {
     // (secret kind, value, came-from-user) so we can offer to save after success.
+    let touch_id = params.host_id.clone();
     let mut to_save: Option<(SecretKind, Secret)> = None;
     let auth = match params.auth {
         AuthDto::Password { password } => {
@@ -267,6 +283,9 @@ pub async fn session_open(
         blocking(move || store.set(&id, kind, secret.expose())).await?;
     }
 
+    if let Some(hid) = &touch_id {
+        let _ = state.store.touch_connected(hid);
+    }
     let id = handle.id.0.to_string();
     state
         .sessions
@@ -372,4 +391,113 @@ pub fn secret_exists(
     secret_kind: String,
 ) -> Result<bool, AppError> {
     Ok(state.secrets.exists(&host_id, kind(&secret_kind)?)?)
+}
+
+// ---- hosts, groups, import, settings ----
+
+#[tauri::command]
+pub fn hosts_list(
+    state: State<'_, AppState>,
+    query: Option<String>,
+) -> Result<Vec<Host>, AppError> {
+    Ok(state.store.list(query.as_deref())?)
+}
+
+#[tauri::command]
+pub fn host_get(state: State<'_, AppState>, id: String) -> Result<Host, AppError> {
+    Ok(state.store.get(&id)?)
+}
+
+#[tauri::command]
+pub fn host_create(state: State<'_, AppState>, input: HostInput) -> Result<Host, AppError> {
+    Ok(state.store.create(&input)?)
+}
+
+#[tauri::command]
+pub fn host_update(
+    state: State<'_, AppState>,
+    id: String,
+    input: HostInput,
+) -> Result<Host, AppError> {
+    Ok(state.store.update(&id, &input)?)
+}
+
+/// Deletes the host and its keyring entries.
+#[tauri::command]
+pub fn host_delete(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    state.store.delete(&id)?;
+    delete_host_secrets(state.secrets.as_ref(), &id)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn host_duplicate(state: State<'_, AppState>, id: String) -> Result<Host, AppError> {
+    Ok(state.store.duplicate(&id)?)
+}
+
+#[tauri::command]
+pub fn groups_list(state: State<'_, AppState>) -> Result<Vec<Group>, AppError> {
+    Ok(state.store.groups()?)
+}
+
+#[tauri::command]
+pub fn group_create(
+    state: State<'_, AppState>,
+    name: String,
+    parent_id: Option<String>,
+) -> Result<Group, AppError> {
+    Ok(state.store.group_create(&name, parent_id.as_deref())?)
+}
+
+#[tauri::command]
+pub fn group_rename(state: State<'_, AppState>, id: String, name: String) -> Result<(), AppError> {
+    Ok(state.store.group_rename(&id, &name)?)
+}
+
+#[tauri::command]
+pub fn group_delete(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    Ok(state.store.group_delete(&id)?)
+}
+
+#[tauri::command]
+pub fn group_move(
+    state: State<'_, AppState>,
+    id: String,
+    parent_id: Option<String>,
+    sort_order: i64,
+) -> Result<(), AppError> {
+    Ok(state
+        .store
+        .group_move(&id, parent_id.as_deref(), sort_order)?)
+}
+
+#[tauri::command]
+pub fn ssh_config_import(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<ImportReport, AppError> {
+    let p = path.map(|p| expand_tilde(&p));
+    Ok(ssh_config::import_file(&state.store, p.as_deref())?)
+}
+
+#[tauri::command]
+pub fn settings_get(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, serde_json::Value>, AppError> {
+    Ok(state.store.settings_all()?)
+}
+
+/// Merge `patch` (key -> JSON value) into the stored settings and return all settings.
+#[tauri::command]
+pub fn settings_set(
+    state: State<'_, AppState>,
+    patch: HashMap<String, serde_json::Value>,
+) -> Result<HashMap<String, serde_json::Value>, AppError> {
+    for (k, v) in &patch {
+        if k.is_empty() || k.len() > 64 {
+            return Err(err("invalid", "invalid settings key"));
+        }
+        state.store.setting_set(k, v)?;
+    }
+    Ok(state.store.settings_all()?)
 }

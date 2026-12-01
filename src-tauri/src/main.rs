@@ -9,7 +9,10 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        .manage(commands::AppState::default())
+        .manage(commands::AppState::new().unwrap_or_else(|e| {
+            eprintln!("skiff: cannot open the host database: {e}");
+            std::process::exit(1);
+        }))
         .invoke_handler(tauri::generate_handler![
             commands::session_open,
             commands::session_write,
@@ -21,6 +24,20 @@ fn main() {
             commands::secret_set,
             commands::secret_delete,
             commands::secret_exists,
+            commands::hosts_list,
+            commands::host_get,
+            commands::host_create,
+            commands::host_update,
+            commands::host_delete,
+            commands::host_duplicate,
+            commands::groups_list,
+            commands::group_create,
+            commands::group_rename,
+            commands::group_delete,
+            commands::group_move,
+            commands::ssh_config_import,
+            commands::settings_get,
+            commands::settings_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running skiff");

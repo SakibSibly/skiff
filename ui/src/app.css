@@ -1,3 +1,93 @@
-:root { --bg:#14171f; --fg:#e2e8f0; --muted:#8b95a7; --accent:#5eead4; --border:#2a3040; --radius:8px; }
+@import 'tailwindcss';
+
+/* Design tokens: 8px grid, 6-8px radii, one accent. Light is the base; dark overrides. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eceff4;
+  --line: #dde1e8;
+  --fg: #1a2230;
+  --muted: #667085;
+  --accent: #0d9488;
+  --accent-fg: #ffffff;
+  --danger: #dc2626;
+  --ok: #059669;
+  --warn: #d97706;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --shadow: 0 8px 30px rgb(15 23 42 / 0.12);
+  --dur: 160ms;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #12151c;
+  --surface: #181c25;
+  --surface-2: #212733;
+  --line: #2a3040;
+  --fg: #e5e9f0;
+  --muted: #8b95a7;
+  --accent: #5eead4;
+  --accent-fg: #06221d;
+  --danger: #f87171;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --radius-md: var(--radius);
+  --radius-sm: var(--radius-sm);
+}
+
 html, body, #app { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 13.5px/1.45 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  overflow: hidden;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Shared form + button primitives */
+.input {
+  width: 100%; padding: 7px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  transition: border-color var(--dur) ease-out;
+}
+.input:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
+.input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line);
+  background: var(--surface); color: var(--fg); cursor: pointer;
+  transition: background var(--dur) ease-out, border-color var(--dur) ease-out;
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
+.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+.btn-danger { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; }
+.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, #000); }
+.btn-ghost { background: transparent; border-color: transparent; }
+.icon-btn { padding: 5px; border-radius: var(--radius-sm); color: var(--muted); border: 0; background: transparent; cursor: pointer; display: inline-grid; place-items: center; }
+.icon-btn:hover { background: var(--surface-2); color: var(--fg); }
+.label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }

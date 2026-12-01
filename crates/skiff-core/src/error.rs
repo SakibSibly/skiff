@@ -38,6 +38,12 @@ pub enum CoreError {
     Ssh(#[from] russh::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("database error: {0}")]
+    Database(String),
+    #[error("invalid input: {0}")]
+    Invalid(String),
+    #[error("not found: {0}")]
+    NotFound(String),
     #[error("cancelled")]
     Cancelled,
     #[error("session closed")]
@@ -65,6 +71,9 @@ impl CoreError {
             Self::Keyring(_) => "keyring",
             Self::Ssh(_) => "ssh",
             Self::Io(_) => "io",
+            Self::Database(_) => "database",
+            Self::Invalid(_) => "invalid",
+            Self::NotFound(_) => "not_found",
             Self::Cancelled => "cancelled",
             Self::Closed => "closed",
         }

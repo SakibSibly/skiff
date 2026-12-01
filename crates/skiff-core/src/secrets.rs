@@ -44,6 +44,12 @@ pub trait SecretStore: Send + Sync {
     }
 }
 
+/// Remove every keyring entry for a host (called when the host is deleted).
+pub fn delete_host_secrets(store: &dyn SecretStore, host_id: &str) -> Result<()> {
+    store.delete(host_id, SecretKind::Password)?;
+    store.delete(host_id, SecretKind::Passphrase)
+}
+
 pub struct KeyringStore;
 
 fn kr(e: keyring::Error) -> CoreError {
@@ -105,6 +111,18 @@ mod tests {
             account("abc", SecretKind::Passphrase),
             "host:abc:passphrase"
         );
+    }
+
+    #[test]
+    fn delete_host_secrets_removes_both() {
+        let s = MemoryStore::default();
+        s.set("h", SecretKind::Password, "a").unwrap();
+        s.set("h", SecretKind::Passphrase, "b").unwrap();
+        s.set("other", SecretKind::Password, "c").unwrap();
+        delete_host_secrets(&s, "h").unwrap();
+        assert!(!s.exists("h", SecretKind::Password).unwrap());
+        assert!(!s.exists("h", SecretKind::Passphrase).unwrap());
+        assert!(s.exists("other", SecretKind::Password).unwrap());
     }
 
     #[test]
