@@ -23,9 +23,9 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::interaction::{Pending, UiEvent, UiInteraction};
 
-const FLUSH_BYTES: usize = 16 * 1024;
-/// Max bytes sent to the UI but not yet acknowledged as rendered.
-const HIGH_WATER: usize = 2 * 1024 * 1024;
+const FLUSH_BYTES: usize = 32 * 1024;
+/// Max bytes sent to the UI but not yet acknowledged as rendered (tuned in M4, see docs/perf.md).
+const HIGH_WATER: usize = 4 * 1024 * 1024;
 const FLUSH_INTERVAL: Duration = Duration::from_millis(8);
 
 pub struct AppState {

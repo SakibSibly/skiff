@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # attach the RPM to the GitHub Release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    env:
+      RPM_GPG_KEY: ${{ secrets.RPM_GPG_KEY }}
+    steps:
+      - name: Install system dependencies
+        run: |
+          dnf install -y git gcc gcc-c++ make pkgconf-pkg-config rpm-build rpm-sign gnupg2 \
+            webkit2gtk4.1-devel gtk3-devel openssl-devel libsecret-devel sqlite-devel \
+            libappindicator-gtk3-devel librsvg2-devel curl nodejs npm file tar gzip zstd
+
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches the app version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          app=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          [ "$v" = "$app" ] || { echo "tag $GITHUB_REF_NAME does not match workspace version $app"; exit 1; }
+
+      - name: Install Rust (stable)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install pnpm, frontend deps and Tauri CLI
+        run: |
+          npm install -g pnpm@12.25.1
+          pnpm --dir ui install --frozen-lockfile
+          cargo install tauri-cli --version '^2' --locked
+
+      - name: Build RPM
+        run: cargo tauri build --bundles rpm
+
+      - name: Sign RPM (only when a signing key is configured)
+        if: ${{ env.RPM_GPG_KEY != '' }}
+        run: |
+          echo "$RPM_GPG_KEY" | gpg --batch --import
+          KEYID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec/ {print $5; exit}')
+          rpmsign --addsign --define "_gpg_name $KEYID" --define "__gpg /usr/bin/gpg" target/release/bundle/rpm/*.rpm
+
+      - name: Checksum
+        run: |
+          cd target/release/bundle/rpm
+          sha256sum *.rpm > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Install smoke test
+        run: |
+          dnf install -y target/release/bundle/rpm/*.rpm
+          skiff --version
+
+      - name: Publish release assets (permanent)
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            target/release/bundle/rpm/*.rpm
+            target/release/bundle/rpm/SHA256SUMS
+          generate_release_notes: true

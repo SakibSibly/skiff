@@ -52,3 +52,24 @@ Findings:
 - SFTP write packet size (60/120/250 KiB) and concurrent writes (16/32) made no measurable difference; kept 60 KiB / 16.
 - Memory stays flat because transfers stream through a 256 KiB buffer and russh-sftp bounds in-flight requests.
 - Cancel of a 1 GiB upload takes well under 3 s and removes the partial `.skiff-part` file (tested).
+
+## M4 re-check (release build, one connected tab, quiet machine)
+
+Measured with `pnpm --dir ui exec node e2e/perf.mjs` against the local test sshd (PSS = proportional set size summed over the process tree).
+
+| Metric | Result | Budget (§9) |
+|--------|--------|-------------|
+| Window mapped | ~0.1 s | |
+| First screen visible (webview) | ~0.21 s after page load, so ~0.3-0.4 s cold start | < 1.0 s: **PASS** |
+| `cat` 49 MiB through the terminal (end to end, remote `cat` duration) | 26-39 MiB/s steady state (first run after a build is slower, ~19) | > 20 MB/s: **PASS** |
+| Idle RAM, no tabs | ~246 MiB PSS | < 150 MB: **MISS** |
+| Idle RAM, 1 connected tab | ~295-305 MiB PSS (skiff 97, WebKitWebProcess ~180, WebKitNetworkProcess 21, glycin 7) | < 150 MB: **MISS** |
+| RPM size | 7.7 MiB | < 25 MB: **PASS** |
+| SFTP throughput / memory | see M3 section | **PASS** |
+
+Tuning done:
+- Flow control retuned from 2 MiB / 16 KiB frames to **4 MiB in flight / 32 KiB frames**: typical `cat` throughput went from 14-27 MiB/s to 28-39 MiB/s (8 MiB/64 KiB gave 20-30).
+- `WEBKIT_DISABLE_COMPOSITING_MODE` and `WEBKIT_DISABLE_DMABUF_RENDERER` made no useful difference to memory or speed.
+- Disabling the WebGL renderer saves only ~23 MiB (305 to 282 MiB) and does not change throughput noticeably; WebGL stays (spec choice, smoother heavy output).
+
+**The RAM budget is not met and is not reachable with WebKitGTK.** An empty WebKit page already costs roughly 150 MiB in the web process plus the shared WebKit/GTK libraries mapped into the app process. Options (your call, I have not changed the stack): (1) accept and relax the budget to ~350 MiB, (2) keep the stack but ship it as is and document the footprint, (3) a native toolkit with VTE/Qt would fit the budget but is a rewrite.

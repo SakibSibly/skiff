@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.skiff.app</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Skiff</name>
+  <developer id="dev.skiff">
+    <name>Skiff contributors</name>
+  </developer>
+  <summary>Fast, local-first SSH client with SFTP</summary>
+  <description>
+    <p>
+      Skiff is a polished SSH client for Linux. Manage hosts in groups, open tabbed terminal
+      sessions, and transfer files with a built-in SFTP browser that supports drag-and-drop uploads.
+    </p>
+    <ul>
+      <li>Password, private key (with passphrase) and SSH agent authentication</li>
+      <li>Strict host key checking against your known_hosts, with a loud warning when a key changes</li>
+      <li>Passwords and passphrases are kept in the system keyring, never in plain text</li>
+      <li>SFTP browser with recursive folder upload, download, rename, permissions and a transfer queue</li>
+      <li>Imports hosts from ~/.ssh/config</li>
+      <li>Light and dark themes and several terminal color schemes</li>
+    </ul>
+    <p>No account, no telemetry: nothing leaves your machine except the connections you open.</p>
+  </description>
+  <launchable type="desktop-id">Skiff.desktop</launchable>
+  <categories>
+    <category>Network</category>
+    <category>RemoteAccess</category>
+  </categories>
+  <keywords>
+    <keyword>ssh</keyword>
+    <keyword>sftp</keyword>
+    <keyword>terminal</keyword>
+  </keywords>
+  <provides>
+    <binary>skiff</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-01" />
+  </releases>
+</component>
