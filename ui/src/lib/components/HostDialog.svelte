@@ -10,7 +10,13 @@
     defaults = {},
     onsaved,
     oncancel,
-  }: { host?: Host | null; groups: Group[]; defaults?: Partial<HostInput>; onsaved: (h: Host) => void; oncancel: () => void } = $props();
+  }: {
+    host?: Host | null;
+    groups: Group[];
+    defaults?: Partial<HostInput>;
+    onsaved: (h: Host) => void;
+    oncancel: () => void;
+  } = $props();
 
   /* svelte-ignore state_referenced_locally */
   let f = $state({
@@ -65,7 +71,10 @@
       proxy_jump: host?.proxy_jump ?? null,
       notes: f.notes || null,
       color: f.color || null,
-      tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
+      tags: f.tags
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
     };
     try {
       const saved = host ? await updateHost(host.id, input) : await createHost(input);
@@ -83,34 +92,51 @@
 
 <Modal title={host ? 'Edit host' : 'New host'} onclose={oncancel} width={520}>
   <form class="grid gap-3" onsubmit={save} novalidate>
-    <label class="label">Label
+    <label class="label">
+      Label
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="input" bind:value={f.label} autofocus placeholder="Production web" aria-invalid={touched && !!errors.label} />
+      <input
+        class="input"
+        bind:value={f.label}
+        autofocus
+        placeholder="Production web"
+        aria-invalid={touched && !!errors.label}
+      />
       {#if touched && errors.label}<span class="err">{errors.label}</span>{/if}
     </label>
     <div class="grid grid-cols-[1fr_96px] gap-3">
-      <label class="label">Hostname or IP
-        <input class="input" bind:value={f.hostname} placeholder="example.com" aria-invalid={touched && !!errors.hostname} />
+      <label class="label">
+        Hostname or IP
+        <input
+          class="input"
+          bind:value={f.hostname}
+          placeholder="example.com"
+          aria-invalid={touched && !!errors.hostname}
+        />
         {#if touched && errors.hostname}<span class="err">{errors.hostname}</span>{/if}
       </label>
-      <label class="label">Port
+      <label class="label">
+        Port
         <input class="input" type="number" min="1" max="65535" bind:value={f.port} />
         {#if touched && errors.port}<span class="err">{errors.port}</span>{/if}
       </label>
     </div>
-    <label class="label">Username
+    <label class="label">
+      Username
       <input class="input" bind:value={f.username} autocomplete="off" aria-invalid={touched && !!errors.username} />
       {#if touched && errors.username}<span class="err">{errors.username}</span>{/if}
     </label>
     <div class="grid grid-cols-2 gap-3">
-      <label class="label">Authentication
+      <label class="label">
+        Authentication
         <select class="input" bind:value={f.auth_method}>
           <option value="password">Password</option>
           <option value="key">Private key</option>
           <option value="agent">SSH agent</option>
         </select>
       </label>
-      <label class="label">Group
+      <label class="label">
+        Group
         <select class="input" bind:value={f.group_id}>
           <option value="">No group</option>
           {#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
@@ -118,35 +144,59 @@
       </label>
     </div>
     {#if f.auth_method === 'key'}
-      <label class="label">Identity file
-        <input class="input" bind:value={f.identity_file} placeholder="~/.ssh/id_ed25519" aria-invalid={touched && !!errors.identity_file} />
+      <label class="label">
+        Identity file
+        <input
+          class="input"
+          bind:value={f.identity_file}
+          placeholder="~/.ssh/id_ed25519"
+          aria-invalid={touched && !!errors.identity_file}
+        />
         {#if touched && errors.identity_file}<span class="err">{errors.identity_file}</span>{/if}
       </label>
     {/if}
     {#if f.auth_method !== 'agent'}
       <label class="label">
         {f.auth_method === 'password' ? 'Password' : 'Key passphrase'} (saved in the system keyring, optional)
-        <input class="input" type="password" bind:value={secret} autocomplete="new-password"
-          placeholder={hasSecret ? '•••••••• stored — type to replace' : 'Leave empty to be asked on connect'} />
+        <input
+          class="input"
+          type="password"
+          bind:value={secret}
+          autocomplete="new-password"
+          placeholder={hasSecret ? '•••••••• stored — type to replace' : 'Leave empty to be asked on connect'}
+        />
       </label>
       {#if hasSecret}
-        <label class="flex items-center gap-2 text-fg"><input type="checkbox" bind:checked={clearSecret} /> Remove the stored {secretKind}</label>
+        <label class="flex items-center gap-2 text-fg">
+          <input type="checkbox" bind:checked={clearSecret} /> Remove the stored {secretKind}
+        </label>
       {/if}
     {/if}
-    <label class="label">Tags (comma separated)
+    <label class="label">
+      Tags (comma separated)
       <input class="input" bind:value={f.tags} placeholder="prod, web" />
     </label>
-    <div class="label">Color
+    <div class="label">
+      Color
       <div class="flex gap-2" role="radiogroup" aria-label="Color">
         {#each COLORS as c (c)}
-          <button type="button" class="swatch" class:sel={f.color === c} style:background={c || 'transparent'}
-            role="radio" aria-checked={f.color === c} aria-label={c || 'None'} onclick={() => (f.color = c)}>
+          <button
+            type="button"
+            class="swatch"
+            class:sel={f.color === c}
+            style:background={c || 'transparent'}
+            role="radio"
+            aria-checked={f.color === c}
+            aria-label={c || 'None'}
+            onclick={() => (f.color = c)}
+          >
             {#if !c}<span aria-hidden="true">∅</span>{/if}
           </button>
         {/each}
       </div>
     </div>
-    <label class="label">Notes
+    <label class="label">
+      Notes
       <textarea class="input" rows="2" bind:value={f.notes}></textarea>
     </label>
     {#if serverError}<p class="err m-0" role="alert">{serverError}</p>{/if}
@@ -158,8 +208,26 @@
 </Modal>
 
 <style>
-  .err { color: var(--danger); font-size: 12px; }
-  [aria-invalid='true'] { border-color: var(--danger); }
-  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; display: grid; place-items: center; color: var(--muted); font-size: 11px; padding: 0; }
-  .swatch.sel { border-color: var(--fg); }
+  .err {
+    color: var(--danger);
+    font-size: 12px;
+  }
+  [aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--line);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 11px;
+    padding: 0;
+  }
+  .swatch.sel {
+    border-color: var(--fg);
+  }
 </style>

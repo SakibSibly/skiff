@@ -54,16 +54,13 @@ export async function openSession(
   return invoke<string>('session_open', { params, output, events });
 }
 
-export const writeSession = (id: string, data: Uint8Array) =>
-  invoke('session_write', { id, data: Array.from(data) });
-export const resizeSession = (id: string, cols: number, rows: number) =>
-  invoke('session_resize', { id, cols, rows });
+export const writeSession = (id: string, data: Uint8Array) => invoke('session_write', { id, data: Array.from(data) });
+export const resizeSession = (id: string, cols: number, rows: number) => invoke('session_resize', { id, cols, rows });
 export const closeSession = (id: string) => invoke('session_close', { id });
 export const ackSession = (id: string, bytes: number) => invoke('session_ack', { id, bytes });
 export const hostkeyRespond = (promptId: number, accept: boolean, persist: boolean) =>
   invoke('hostkey_respond', { promptId, accept, persist });
-export const kbdRespond = (promptId: number, answers: string[] | null) =>
-  invoke('kbd_respond', { promptId, answers });
+export const kbdRespond = (promptId: number, answers: string[] | null) => invoke('kbd_respond', { promptId, answers });
 
 export const secretSet = (hostId: string, secretKind: 'password' | 'passphrase', value: string) =>
   invoke('secret_set', { hostId, secretKind, value });

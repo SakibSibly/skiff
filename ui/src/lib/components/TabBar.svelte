@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { X, PanelLeft, Sun, Moon, MonitorCog, FolderTree } from '@lucide/svelte';
+  import { X, PanelLeft, Sun, Moon, MonitorCog, FolderTree, Settings } from '@lucide/svelte';
   import { tabsStore } from '../stores/tabs.svelte';
   import { settings } from '../stores/settings.svelte';
 
@@ -18,7 +18,10 @@
     if (!drag.moving && Math.abs(e.clientX - drag.startX) < 6) return;
     drag.moving = true;
     const tabs = [...strip.querySelectorAll<HTMLElement>('[role=tab]')];
-    const i = tabs.findIndex((t) => { const r = t.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
+    const i = tabs.findIndex((t) => {
+      const r = t.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right;
+    });
     if (i >= 0) drag.over = i;
   }
   function up() {
@@ -28,7 +31,14 @@
 </script>
 
 <div class="flex h-10 items-stretch border-b border-line bg-surface" role="tablist" aria-label="Sessions">
-  <button class="icon-btn m-1.5" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar" onclick={() => settings.toggleSidebar()}><PanelLeft size={16} /></button>
+  <button
+    class="icon-btn m-1.5"
+    title="Toggle sidebar (Ctrl+B)"
+    aria-label="Toggle sidebar"
+    onclick={() => settings.toggleSidebar()}
+  >
+    <PanelLeft size={16} />
+  </button>
   <div class="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto pt-1.5" bind:this={strip}>
     {#each tabsStore.tabs as t, i (t.id)}
       <div
@@ -48,26 +58,103 @@
       >
         <span class="status {t.status}" title={t.status}></span>
         <span class="truncate">{t.title}</span>
-        <button class="icon-btn close" aria-label="Close {t.title}" onclick={(e) => { e.stopPropagation(); tabsStore.close(t.id); }}><X size={13} /></button>
+        <button
+          class="icon-btn close"
+          aria-label="Close {t.title}"
+          onclick={(e) => {
+            e.stopPropagation();
+            tabsStore.close(t.id);
+          }}
+        >
+          <X size={13} />
+        </button>
       </div>
     {/each}
   </div>
-  <button class="icon-btn my-1.5" title="Toggle file browser (Ctrl+Shift+F)" aria-label="Toggle file browser" aria-pressed={tabsStore.active?.sftpOpen ?? false}
-    disabled={!tabsStore.active} onclick={() => tabsStore.toggleSftp()}><FolderTree size={16} /></button>
-  <button class="icon-btn m-1.5" title="Theme: {settings.theme} (click to change)" aria-label="Change theme, current {settings.theme}" onclick={() => settings.cycleTheme()}>
-    {#if settings.theme === 'system'}<MonitorCog size={16} />{:else if settings.theme === 'light'}<Sun size={16} />{:else}<Moon size={16} />{/if}
+  <button
+    class="icon-btn my-1.5"
+    title="Toggle file browser (Ctrl+Shift+F)"
+    aria-label="Toggle file browser"
+    aria-pressed={tabsStore.active?.sftpOpen ?? false}
+    disabled={!tabsStore.active}
+    onclick={() => tabsStore.toggleSftp()}
+  >
+    <FolderTree size={16} />
+  </button>
+  <button
+    class="icon-btn my-1.5"
+    title="Settings (Ctrl+,)"
+    aria-label="Settings"
+    onclick={() => (settings.settingsOpen = true)}
+  >
+    <Settings size={16} />
+  </button>
+  <button
+    class="icon-btn m-1.5"
+    title="Theme: {settings.theme} (click to change)"
+    aria-label="Change theme, current {settings.theme}"
+    onclick={() => settings.cycleTheme()}
+  >
+    {#if settings.theme === 'system'}<MonitorCog size={16} />{:else if settings.theme === 'light'}<Sun
+        size={16}
+      />{:else}<Moon size={16} />{/if}
   </button>
 </div>
 
 <style>
-  .tab { display: flex; align-items: center; gap: 8px; min-width: 120px; max-width: 220px; padding: 0 6px 0 12px; border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; border: 1px solid transparent; border-bottom: 0; transition: background var(--dur) ease-out, color var(--dur) ease-out; }
-  .tab:hover { background: var(--surface-2); color: var(--fg); }
-  .tab.active { background: var(--bg); color: var(--fg); border-color: var(--line); margin-bottom: -1px; }
-  .tab.over { box-shadow: inset 2px 0 0 var(--accent); }
-  .close { margin-left: auto; opacity: 0; }
-  .tab:hover .close, .tab.active .close, .close:focus-visible { opacity: 1; }
-  .status { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
-  .status.connected { background: var(--ok); }
-  .status.connecting, .status.authenticating { background: var(--warn); }
-  .status.disconnected { background: var(--danger); }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 120px;
+    max-width: 220px;
+    padding: 0 6px 0 12px;
+    border-radius: 8px 8px 0 0;
+    color: var(--muted);
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    transition:
+      background var(--dur) ease-out,
+      color var(--dur) ease-out;
+  }
+  .tab:hover {
+    background: var(--surface-2);
+    color: var(--fg);
+  }
+  .tab.active {
+    background: var(--bg);
+    color: var(--fg);
+    border-color: var(--line);
+    margin-bottom: -1px;
+  }
+  .tab.over {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .close {
+    margin-left: auto;
+    opacity: 0;
+  }
+  .tab:hover .close,
+  .tab.active .close,
+  .close:focus-visible {
+    opacity: 1;
+  }
+  .status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--muted);
+  }
+  .status.connected {
+    background: var(--ok);
+  }
+  .status.connecting,
+  .status.authenticating {
+    background: var(--warn);
+  }
+  .status.disconnected {
+    background: var(--danger);
+  }
 </style>

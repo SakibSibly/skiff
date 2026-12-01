@@ -16,12 +16,21 @@ mkdirSync(join(home, '.ssh'));
 
 // The app inherits the driver's environment: isolate its database and ~/.ssh from the real ones.
 // (No secrets are written to the keyring: the password is typed into the prompt, not saved.)
-const driver = spawn('tauri-driver', [], { stdio: 'inherit', env: { ...process.env, XDG_DATA_HOME: data, HOME: home } });
+const driver = spawn('tauri-driver', [], {
+  stdio: 'inherit',
+  env: { ...process.env, XDG_DATA_HOME: data, HOME: home },
+});
 await new Promise((r) => setTimeout(r, 1500));
 let s;
 let step = 'start';
-const shot = async (n) => { await new Promise((r) => setTimeout(r, 350)); await s.screenshot(join(out, `${n}.png`)); }; // let animations settle
-const log = (m) => { step = m; console.log('•', m); };
+const shot = async (n) => {
+  await new Promise((r) => setTimeout(r, 350));
+  await s.screenshot(join(out, `${n}.png`));
+}; // let animations settle
+const log = (m) => {
+  step = m;
+  console.log('•', m);
+};
 
 try {
   s = await Session.create(join(root, 'target/release/skiff'));
@@ -32,10 +41,14 @@ try {
 
   log('add host dialog');
   await s.click(await s.waitText('button', 'Add host'));
-  const inputs = await s.waitFor(async () => { const a = await s.findAll('css selector', 'form input.input'); return a.length >= 4 && a; }, 'form inputs');
+  const inputs = await s.waitFor(async () => {
+    const a = await s.findAll('css selector', 'form input.input');
+    return a.length >= 4 && a;
+  }, 'form inputs');
   await s.type(inputs[0], 'Test box');
   await s.type(inputs[1], '127.0.0.1');
-  await s.clear(inputs[2]); await s.type(inputs[2], port);
+  await s.clear(inputs[2]);
+  await s.type(inputs[2], port);
   await s.type(inputs[3], 'skiff');
   await s.type(await s.css('form input[placeholder="prod, web"]'), 'lab, e2e');
   await shot('02-host-dialog');
@@ -45,9 +58,22 @@ try {
 
   log('connect (double-click) + host key prompt');
   const row = await s.waitFor(() => s.xpath('//div[@role="button"][contains(., "Test box")]'), 'host row');
-  await s.call('POST', '/actions', { actions: [{ type: 'pointer', id: 'm', parameters: { pointerType: 'mouse' }, actions: [
-    { type: 'pointerMove', duration: 0, origin: { 'element-6066-11e4-a52e-4f735466cecf': row }, x: 0, y: 0 },
-    { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 } ] }] });
+  await s.call('POST', '/actions', {
+    actions: [
+      {
+        type: 'pointer',
+        id: 'm',
+        parameters: { pointerType: 'mouse' },
+        actions: [
+          { type: 'pointerMove', duration: 0, origin: { 'element-6066-11e4-a52e-4f735466cecf': row }, x: 0, y: 0 },
+          { type: 'pointerDown', button: 0 },
+          { type: 'pointerUp', button: 0 },
+          { type: 'pointerDown', button: 0 },
+          { type: 'pointerUp', button: 0 },
+        ],
+      },
+    ],
+  });
   // No stored password: the prompt comes first, then the host key prompt.
   await s.waitText('h2', 'Password required');
   await s.type(await s.css('div[role=dialog] input[type=password]'), 'skiff');
@@ -65,10 +91,55 @@ try {
   await new Promise((r) => setTimeout(r, 800));
   await shot('05-terminal');
 
+  log('clipboard: copy a selection (triple-click + Ctrl+Shift+C) and paste (Ctrl+Shift+V)');
+  const { execFileSync } = await import('node:child_process');
+  let haveWl = true;
+  try {
+    execFileSync('wl-paste', ['--version']);
+  } catch {
+    haveWl = false;
+  }
+  if (haveWl) {
+    execFileSync('wl-copy', ['--clear'], { stdio: 'ignore' });
+    await s.call('POST', '/actions', {
+      actions: [
+        {
+          type: 'pointer',
+          id: 'm4',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            { type: 'pointerMove', duration: 0, origin: 'viewport', x: 450, y: 77 },
+            ...[0, 1, 2].flatMap(() => [
+              { type: 'pointerDown', button: 0 },
+              { type: 'pointerUp', button: 0 },
+            ]),
+          ],
+        },
+      ],
+    });
+    await s.chord(['Control', 'Shift', 'C']);
+    await new Promise((r) => setTimeout(r, 400));
+    const copied = execFileSync('wl-paste', ['--no-newline'], { encoding: 'utf8' });
+    if (!copied.includes('touch e2e-'))
+      throw new Error('clipboard did not receive the selection: ' + JSON.stringify(copied));
+    execFileSync('wl-copy', ['touch pasted-ok.marker'], { stdio: 'ignore' });
+    await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+    await s.chord(['Control', 'Shift', 'V']);
+    await new Promise((r) => setTimeout(r, 400));
+    await s.keys('\n');
+    await new Promise((r) => setTimeout(r, 600));
+  } else console.log('  (wl-paste not found: clipboard step skipped)');
+
   log('open SFTP panel and see the marker file');
   await s.click(await s.css('button[aria-label="Toggle file browser"]'));
   await s.waitCss('section[aria-label="SFTP file browser"]');
   await s.waitFor(() => s.xpath('//div[@role="row"][contains(., "e2e-42.marker")]'), 'marker in listing', 20000);
+  if (haveWl)
+    await s.waitFor(
+      () => s.xpath('//div[@role="row"][contains(., "pasted-ok.marker")]'),
+      'pasted command ran (Ctrl+Shift+V works)',
+      20000,
+    );
   await shot('06-sftp-listing');
 
   log('mkdir via dialog');
@@ -80,37 +151,67 @@ try {
 
   log('drop-upload a folder into the cwd (simulated OS drop)');
   const dropName = `drop-${Date.now()}`;
-  const src = join(data, dropName); mkdirSync(join(src, 'sub/empty'), { recursive: true });
-  writeFileSync(join(src, 'hello.txt'), 'hello from e2e\n'); writeFileSync(join(src, 'sub/big.bin'), Buffer.alloc(3_000_000, 7));
-  await s.exec(`return window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'tauri://drag-drop', payload: { paths: [${JSON.stringify(src)}], position: { x: 10, y: 10 } } })`);
+  const src = join(data, dropName);
+  mkdirSync(join(src, 'sub/empty'), { recursive: true });
+  writeFileSync(join(src, 'hello.txt'), 'hello from e2e\n');
+  writeFileSync(join(src, 'sub/big.bin'), Buffer.alloc(3_000_000, 7));
+  await s.exec(
+    `return window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'tauri://drag-drop', payload: { paths: [${JSON.stringify(src)}], position: { x: 10, y: 10 } } })`,
+  );
   await s.waitFor(() => s.xpath(`//aside[@aria-label="Transfers"]//div[contains(., "${dropName}")]`), 'transfer item');
-  await s.waitFor(() => s.xpath('//aside[@aria-label="Transfers"]//div[contains(@class,"tmeta")][starts-with(normalize-space(.), "Done")]'), 'transfer done');
+  await s.waitFor(
+    () =>
+      s.xpath(
+        '//aside[@aria-label="Transfers"]//div[contains(@class,"tmeta")][starts-with(normalize-space(.), "Done")]',
+      ),
+    'transfer done',
+  );
   await shot('07-uploaded');
   await s.waitFor(() => s.xpath(`//div[@role="row"][contains(., "${dropName}")]`), 'dropped dir in listing');
 
   log('upload the same folder again -> conflict dialog -> Skip (apply to all)');
-  await s.exec(`return window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'tauri://drag-drop', payload: { paths: [${JSON.stringify(src)}], position: { x: 10, y: 10 } } })`);
+  await s.exec(
+    `return window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'tauri://drag-drop', payload: { paths: [${JSON.stringify(src)}], position: { x: 10, y: 10 } } })`,
+  );
   await s.waitText('h2', 'File already exists');
   await shot('07b-conflict');
   await s.click(await s.xpath('//div[@role="dialog"]//label[contains(., "Apply to the rest")]//input'));
   await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Skip"]'));
-  await s.waitFor(() => s.xpath('//aside[@aria-label="Transfers"]//div[contains(@class,"tmeta")][contains(., "skipped")]'), 'skipped summary');
+  await s.waitFor(
+    () => s.xpath('//aside[@aria-label="Transfers"]//div[contains(@class,"tmeta")][contains(., "skipped")]'),
+    'skipped summary',
+  );
 
   log('context menu, chmod dialog');
   const dm = await s.xpath('//div[@role="row"][contains(., "e2e-42.marker")]');
   await s.exec('arguments[0].scrollIntoView({ block: "center" })', [{ 'element-6066-11e4-a52e-4f735466cecf': dm }]);
-  await s.call('POST', '/actions', { actions: [{ type: 'pointer', id: 'm2', parameters: { pointerType: 'mouse' }, actions: [
-    { type: 'pointerMove', duration: 0, origin: { 'element-6066-11e4-a52e-4f735466cecf': dm }, x: 0, y: 0 },
-    { type: 'pointerDown', button: 2 }, { type: 'pointerUp', button: 2 }] }] });
+  await s.call('POST', '/actions', {
+    actions: [
+      {
+        type: 'pointer',
+        id: 'm2',
+        parameters: { pointerType: 'mouse' },
+        actions: [
+          { type: 'pointerMove', duration: 0, origin: { 'element-6066-11e4-a52e-4f735466cecf': dm }, x: 0, y: 0 },
+          { type: 'pointerDown', button: 2 },
+          { type: 'pointerUp', button: 2 },
+        ],
+      },
+    ],
+  });
   await s.waitCss('div[role=menu]');
   await shot('08-context-menu');
   await s.click(await s.xpath('//div[@role="menu"]//button[contains(., "Permissions")]'));
   await s.waitText('h2', 'Permissions');
   await shot('09-chmod');
   const oct = await s.css('div[role=dialog] input[inputmode=numeric]');
-  await s.clear(oct); await s.type(oct, '600');
+  await s.clear(oct);
+  await s.type(oct, '600');
   await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Apply"]'));
-  await s.waitFor(async () => { const t = await s.text(await s.xpath('//div[@role="row"][contains(., "e2e-42.marker")]')); return t.includes('rw-------'); }, 'mode 600 shown');
+  await s.waitFor(async () => {
+    const t = await s.text(await s.xpath('//div[@role="row"][contains(., "e2e-42.marker")]'));
+    return t.includes('rw-------');
+  }, 'mode 600 shown');
 
   log('theme toggle -> light');
   for (let i = 0; i < 3; i++) {
@@ -120,10 +221,85 @@ try {
   }
   await shot('10-light');
 
+  log('command palette -> settings');
+  await s.exec('document.activeElement && document.activeElement.blur()');
+  await s.chord(['Control', 'Shift', 'P']);
+  await s.waitCss('div[aria-label="Command palette"]');
+  await s.type(await s.css('div[aria-label="Command palette"] input'), 'open sett');
+  await shot('11-palette');
+  await s.chord(['Enter']);
+  await s.waitText('h2', 'Settings');
+
+  log('pick Dracula, font size 18 (live, persisted)');
+  await s.click(await s.xpath('//div[@role="dialog"]//button[@role="radio"][contains(., "Dracula")]'));
+  const size = await s.css('div[role=dialog] input[type=number][min="8"]');
+  await s.clear(size);
+  await s.type(size, '18'); // typing "1" then "8" must not be rewritten mid-way
+  if ((await s.exec('return document.querySelector("div[role=dialog] input[type=number][min=\'8\']").value')) !== '18')
+    throw new Error('font size field rewrote the typed value');
+  await shot('12-settings-dracula');
+  await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Done"]'));
+  await new Promise((r) => setTimeout(r, 700)); // debounce save
+
+  log('error state: connection refused');
+  await s.chord(['Control', 'Shift', 'T']);
+  const f2 = await s.waitFor(async () => {
+    const a = await s.findAll('css selector', 'form input.input');
+    return a.length >= 4 && a;
+  }, 'form inputs');
+  await s.type(f2[0], 'refused');
+  await s.type(f2[1], '127.0.0.1');
+  await s.clear(f2[2]);
+  await s.type(f2[2], '1');
+  await s.type(f2[3], 'nobody');
+  await s.exec(
+    "const sel=[...document.querySelectorAll('form select')][0]; sel.value='agent'; sel.dispatchEvent(new Event('change',{bubbles:true}));",
+  );
+  await s.click(await s.xpath('//form//button[normalize-space(.)="Add host"]'));
+  const refused = await s.waitFor(() => s.xpath('//div[@role="button"][contains(., "refused")]'), 'refused host');
+  await s.call('POST', '/actions', {
+    actions: [
+      {
+        type: 'pointer',
+        id: 'm3',
+        parameters: { pointerType: 'mouse' },
+        actions: [
+          { type: 'pointerMove', duration: 0, origin: { 'element-6066-11e4-a52e-4f735466cecf': refused }, x: 0, y: 0 },
+          { type: 'pointerDown', button: 0 },
+          { type: 'pointerUp', button: 0 },
+          { type: 'pointerDown', button: 0 },
+          { type: 'pointerUp', button: 0 },
+        ],
+      },
+    ],
+  });
+  await s.waitText('h2', 'Connection refused');
+  await shot('13-error-refused');
+
+  log('restart the app: settings persist');
+  await s.quit();
+  s = await Session.create(join(root, 'target/release/skiff'));
+  await s.waitText('h1', 'Pick a host to connect');
+  if ((await s.exec('return document.documentElement.dataset.theme')) !== 'light')
+    throw new Error('theme did not persist');
+  await s.click(await s.css('button[aria-label="Settings"]'));
+  await s.waitText('h2', 'Settings');
+  await s.waitFor(
+    () => s.xpath('//div[@role="dialog"]//button[@role="radio"][contains(., "Dracula")][@aria-checked="true"]'),
+    'Dracula still selected',
+  );
+  const v = await s.exec('return document.querySelector("div[role=dialog] input[type=number][min=\'8\']").value');
+  if (v !== '18') throw new Error('font size did not persist: ' + v);
+  await shot('14-settings-after-restart');
+
   console.log('\nE2E PASSED');
 } catch (e) {
   console.error(`\nE2E FAILED at "${step}":`, e.message);
-  try { await shot('failure'); } catch {}
+  try {
+    await shot('failure');
+  } catch {
+    /* best effort */
+  }
   process.exitCode = 1;
 } finally {
   await s?.quit();

@@ -6,7 +6,7 @@ export interface QuickTarget {
 
 /** Parses `user@host[:port]` (IPv6 as `user@[::1]:2222`). Returns null if not a valid target. */
 export function parseQuickConnect(input: string): QuickTarget | null {
-  const m = input.trim().match(/^([^@\s:/]+)@(\[[0-9a-fA-F:.]+\]|[^@\s:/\[\]]+)(?::(\d{1,5}))?$/);
+  const m = input.trim().match(/^([^@\s:/]+)@(\[[0-9a-fA-F:.]+\]|[^@\s:/[\]]+)(?::(\d{1,5}))?$/);
   if (!m) return null;
   const port = m[3] ? Number(m[3]) : 22;
   if (port < 1 || port > 65535) return null;

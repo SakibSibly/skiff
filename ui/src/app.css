@@ -51,43 +51,136 @@
   --radius-sm: var(--radius-sm);
 }
 
-html, body, #app { height: 100%; margin: 0; }
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 13.5px/1.45 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font:
+    13.5px/1.45 'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
   overflow: hidden;
 }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
 
 /* Shared form + button primitives */
 .input {
-  width: 100%; padding: 7px 10px; border-radius: var(--radius-sm);
-  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
   transition: border-color var(--dur) ease-out;
 }
-.input:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
-.input:focus-visible { outline-offset: 0; border-color: var(--accent); }
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line);
-  background: var(--surface); color: var(--fg); cursor: pointer;
-  transition: background var(--dur) ease-out, border-color var(--dur) ease-out;
+.input:hover {
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--line));
 }
-.btn:hover:not(:disabled) { background: var(--surface-2); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
-.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
-.btn-danger { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; }
-.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, #000); }
-.btn-ghost { background: transparent; border-color: transparent; }
-.icon-btn { padding: 5px; border-radius: var(--radius-sm); color: var(--muted); border: 0; background: transparent; cursor: pointer; display: inline-grid; place-items: center; }
-.icon-btn:hover { background: var(--surface-2); color: var(--fg); }
-.label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+  transition:
+    background var(--dur) ease-out,
+    border-color var(--dur) ease-out;
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg));
+}
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+  border-color: transparent;
+  font-weight: 600;
+}
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.icon-btn {
+  padding: 5px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }
-@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
-@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

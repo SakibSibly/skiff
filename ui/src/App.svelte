@@ -11,19 +11,32 @@
   import ConfirmDialog from './lib/components/ConfirmDialog.svelte';
   import PromptDialog from './lib/components/PromptDialog.svelte';
   import ImportDialog from './lib/components/ImportDialog.svelte';
+  import SettingsDialog from './lib/components/SettingsDialog.svelte';
+  import CommandPalette, { type PaletteAction } from './lib/components/CommandPalette.svelte';
   import { hostsStore } from './lib/stores/hosts.svelte';
   import { tabsStore, paramsForHost } from './lib/stores/tabs.svelte';
   import { settings } from './lib/stores/settings.svelte';
-  import { deleteHost, duplicateHost, createGroup, renameGroup, deleteGroup, type Host, type Group } from './lib/api/hosts';
+  import {
+    deleteHost,
+    duplicateHost,
+    createGroup,
+    renameGroup,
+    deleteGroup,
+    type Host,
+    type Group,
+  } from './lib/api/hosts';
 
   let searchEl = $state<HTMLInputElement>();
   let hostDialog = $state<{ host: Host | null } | null>(null);
   let confirm = $state<{ title: string; message: string; label: string; run: () => Promise<void> } | null>(null);
   let groupDialog = $state<{ title: string; initial: string; run: (name: string) => Promise<void> } | null>(null);
   let importOpen = $state(false);
+  let paletteOpen = $state(false);
   let notice = $state('');
   let dropping = $state(false);
-  const dropTarget = $derived(tabsStore.active && tabsStore.active.sessionId ? getUploadTarget(tabsStore.active.id) : undefined);
+  const dropTarget = $derived(
+    tabsStore.active && tabsStore.active.sessionId ? getUploadTarget(tabsStore.active.id) : undefined,
+  );
 
   function fail(e: unknown) {
     notice = (e as { message?: string })?.message ?? String(e);
@@ -67,7 +80,11 @@
   }
   function connectQuick(t: { username: string; host: string; port: number }) {
     tabsStore.open(`${t.username}@${t.host}`, {
-      host: t.host, port: t.port, username: t.username, auth: { kind: 'password' }, save_secret: false,
+      host: t.host,
+      port: t.port,
+      username: t.username,
+      auth: { kind: 'password' },
+      save_secret: false,
     });
     hostsStore.query = '';
   }
@@ -77,7 +94,10 @@
       title: 'Delete host?',
       message: `“${h.label}” and any password or passphrase saved for it in the system keyring will be permanently deleted.`,
       label: 'Delete',
-      run: async () => { await deleteHost(h.id); await hostsStore.load(); },
+      run: async () => {
+        await deleteHost(h.id);
+        await hostsStore.load();
+      },
     };
   }
   function askDeleteGroup(g: Group) {
@@ -85,20 +105,78 @@
       title: 'Delete group?',
       message: `The group “${g.name}” will be removed. Its hosts are kept and become ungrouped.`,
       label: 'Delete group',
-      run: async () => { await deleteGroup(g.id); await hostsStore.load(); },
+      run: async () => {
+        await deleteGroup(g.id);
+        await hostsStore.load();
+      },
     };
   }
   async function runConfirm() {
     const c = confirm;
     confirm = null;
-    try { await c?.run(); } catch (e) { fail(e); }
+    try {
+      await c?.run();
+    } catch (e) {
+      fail(e);
+    }
   }
 
   async function dup(h: Host) {
-    try { await duplicateHost(h.id); await hostsStore.load(); } catch (e) { fail(e); }
+    try {
+      await duplicateHost(h.id);
+      await hostsStore.load();
+    } catch (e) {
+      fail(e);
+    }
   }
 
+  const actions = $derived<PaletteAction[]>([
+    { id: 'new-host', label: 'New host…', hint: 'Ctrl+Shift+T', run: () => (hostDialog = { host: null }) },
+    { id: 'settings', label: 'Open settings', hint: 'Ctrl+,', run: () => (settings.settingsOpen = true) },
+    {
+      id: 'theme',
+      label: 'Toggle theme (system → light → dark)',
+      hint: `now: ${settings.theme}`,
+      run: () => settings.cycleTheme(),
+    },
+    { id: 'sidebar', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => settings.toggleSidebar() },
+    { id: 'import', label: 'Import hosts from ~/.ssh/config', run: () => (importOpen = true) },
+    ...(tabsStore.active
+      ? [
+          {
+            id: 'sftp',
+            label: 'Toggle file browser (SFTP) for this tab',
+            hint: 'Ctrl+Shift+F',
+            run: () => tabsStore.toggleSftp(),
+          },
+          {
+            id: 'close-tab',
+            label: 'Close tab',
+            hint: 'Ctrl+Shift+W',
+            run: () => tabsStore.close(tabsStore.active!.id),
+          },
+        ]
+      : []),
+    ...tabsStore.tabs.map((t) => ({
+      id: `tab-${t.id}`,
+      label: `Switch to tab: ${t.title}`,
+      hint: t.status,
+      run: () => (tabsStore.activeId = t.id),
+    })),
+    ...hostsStore.hosts.map((h) => ({
+      id: `host-${h.id}`,
+      label: `Connect: ${h.label}`,
+      hint: `${h.username}@${h.hostname}`,
+      run: () => connectHost(h),
+    })),
+  ]);
+
   function onkeydown(e: KeyboardEvent) {
+    if (e.key === ',' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      e.preventDefault();
+      settings.settingsOpen = true;
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod || e.altKey) return;
     const k = e.key.toLowerCase();
@@ -106,12 +184,33 @@
     // Plain Ctrl+<key> shortcuts are only taken outside the terminal (they are shell keys there);
     // Ctrl+Shift+<key> variants work everywhere.
     const plain = !e.shiftKey && !inTerm;
-    if (k === 'tab') { e.preventDefault(); tabsStore.cycle(e.shiftKey ? -1 : 1); }
-    else if (k === 'k' && (plain || e.shiftKey)) { e.preventDefault(); if (!settings.sidebarOpen) settings.toggleSidebar(); setTimeout(() => searchEl?.focus(), 0); }
-    else if (k === 't' && (plain || e.shiftKey)) { e.preventDefault(); hostDialog = { host: null }; }
-    else if (k === 'w' && (plain || e.shiftKey)) { if (tabsStore.activeId) { e.preventDefault(); tabsStore.close(tabsStore.activeId); } }
-    else if (k === 'f' && e.shiftKey) { if (tabsStore.activeId) { e.preventDefault(); tabsStore.toggleSftp(); } }
-    else if (k === 'b' && (plain || e.shiftKey)) { e.preventDefault(); settings.toggleSidebar(); }
+    if (k === 'tab') {
+      e.preventDefault();
+      tabsStore.cycle(e.shiftKey ? -1 : 1);
+    } else if (k === 'k' && (plain || e.shiftKey)) {
+      e.preventDefault();
+      if (!settings.sidebarOpen) settings.toggleSidebar();
+      setTimeout(() => searchEl?.focus(), 0);
+    } else if (k === 't' && (plain || e.shiftKey)) {
+      e.preventDefault();
+      hostDialog = { host: null };
+    } else if (k === 'w' && (plain || e.shiftKey)) {
+      if (tabsStore.activeId) {
+        e.preventDefault();
+        tabsStore.close(tabsStore.activeId);
+      }
+    } else if (k === 'p' && e.shiftKey) {
+      e.preventDefault();
+      paletteOpen = !paletteOpen;
+    } else if (k === 'f' && e.shiftKey) {
+      if (tabsStore.activeId) {
+        e.preventDefault();
+        tabsStore.toggleSftp();
+      }
+    } else if (k === 'b' && (plain || e.shiftKey)) {
+      e.preventDefault();
+      settings.toggleSidebar();
+    }
   }
 </script>
 
@@ -127,8 +226,24 @@
       onedit={(h) => (hostDialog = { host: h })}
       onduplicate={dup}
       ondelete={askDeleteHost}
-      onaddgroup={(parent) => (groupDialog = { title: parent ? `New subgroup in ${parent.name}` : 'New group', initial: '', run: async (n) => { await createGroup(n, parent?.id); await hostsStore.load(); } })}
-      onrenamegroup={(g) => (groupDialog = { title: 'Rename group', initial: g.name, run: async (n) => { await renameGroup(g.id, n); await hostsStore.load(); } })}
+      onaddgroup={(parent) =>
+        (groupDialog = {
+          title: parent ? `New subgroup in ${parent.name}` : 'New group',
+          initial: '',
+          run: async (n) => {
+            await createGroup(n, parent?.id);
+            await hostsStore.load();
+          },
+        })}
+      onrenamegroup={(g) =>
+        (groupDialog = {
+          title: 'Rename group',
+          initial: g.name,
+          run: async (n) => {
+            await renameGroup(g.id, n);
+            await hostsStore.load();
+          },
+        })}
       ondeletegroup={askDeleteGroup}
       onimport={() => (importOpen = true)}
     />
@@ -139,12 +254,23 @@
     <div class="relative min-h-0 flex-1 bg-bg">
       {#each tabsStore.tabs as t (t.id)}
         <div class="absolute inset-0 flex flex-col" class:hidden={t.id !== tabsStore.activeId}>
-          <Terminal tab={t} active={t.id === tabsStore.activeId} />
+          <Terminal
+            tab={t}
+            active={t.id === tabsStore.activeId}
+            onedit={(id) => {
+              const h = hostsStore.byId(id);
+              if (h) hostDialog = { host: h };
+            }}
+          />
           {#if t.sftpOpen}<SftpPanel tab={t} />{/if}
         </div>
       {/each}
       {#if !tabsStore.tabs.length}
-        <Welcome hasHosts={hostsStore.hosts.length > 0} onadd={() => (hostDialog = { host: null })} onimport={() => (importOpen = true)} />
+        <Welcome
+          hasHosts={hostsStore.hosts.length > 0}
+          onadd={() => (hostDialog = { host: null })}
+          onimport={() => (importOpen = true)}
+        />
       {/if}
     </div>
     <footer class="flex h-6 items-center gap-3 border-t border-line bg-surface px-3 text-[12px] text-muted">
@@ -163,25 +289,62 @@
   <HostDialog
     host={hostDialog.host}
     groups={hostsStore.groups}
-    onsaved={async () => { hostDialog = null; await hostsStore.load(); }}
+    onsaved={async () => {
+      hostDialog = null;
+      await hostsStore.load();
+    }}
     oncancel={() => (hostDialog = null)}
   />
 {/if}
 {#if confirm}
-  <ConfirmDialog title={confirm.title} message={confirm.message} confirmLabel={confirm.label} onconfirm={runConfirm} oncancel={() => (confirm = null)} />
+  <ConfirmDialog
+    title={confirm.title}
+    message={confirm.message}
+    confirmLabel={confirm.label}
+    onconfirm={runConfirm}
+    oncancel={() => (confirm = null)}
+  />
 {/if}
 {#if groupDialog}
   {@const gd = groupDialog}
-  <PromptDialog title={gd.title} label="Name" initial={gd.initial} onsubmit={async (n) => { groupDialog = null; try { await gd.run(n); } catch (e) { fail(e); } }} oncancel={() => (groupDialog = null)} />
+  <PromptDialog
+    title={gd.title}
+    label="Name"
+    initial={gd.initial}
+    onsubmit={async (n) => {
+      groupDialog = null;
+      try {
+        await gd.run(n);
+      } catch (e) {
+        fail(e);
+      }
+    }}
+    oncancel={() => (groupDialog = null)}
+  />
+{/if}
+{#if settings.settingsOpen}
+  <SettingsDialog onclose={() => (settings.settingsOpen = false)} />
+{/if}
+{#if paletteOpen}
+  <CommandPalette {actions} onclose={() => (paletteOpen = false)} />
 {/if}
 {#if importOpen}
   <ImportDialog onclose={() => (importOpen = false)} ondone={() => hostsStore.load()} />
 {/if}
 {#if dropping}
-  <div class="pointer-events-none fixed inset-3 z-[65] grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-lg font-medium backdrop-blur-sm" role="status">
-    {#if tabsStore.active?.sessionId}Drop files or folders to upload to {dropTarget?.cwd() || 'the remote home folder'}{:else}Connect to a host to upload files{/if}
+  <div
+    class="pointer-events-none fixed inset-3 z-[65] grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-lg font-medium backdrop-blur-sm"
+    role="status"
+  >
+    {#if tabsStore.active?.sessionId}Drop files or folders to upload to {dropTarget?.cwd() ||
+        'the remote home folder'}{:else}Connect to a host to upload files{/if}
   </div>
 {/if}
 {#if notice}
-  <div class="fixed bottom-8 left-1/2 z-[60] -translate-x-1/2 rounded-md border border-danger bg-surface px-4 py-2 shadow-md" role="alert">{notice}</div>
+  <div
+    class="fixed bottom-8 left-1/2 z-[60] -translate-x-1/2 rounded-md border border-danger bg-surface px-4 py-2 shadow-md"
+    role="alert"
+  >
+    {notice}
+  </div>
 {/if}

@@ -1,14 +1,60 @@
 import { getSettings, setSettings } from '../api/hosts';
 
 export type ThemePref = 'system' | 'light' | 'dark';
+export type CursorStyle = 'block' | 'bar' | 'underline';
+
+export interface TerminalPrefs {
+  scheme: string;
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  cursorStyle: CursorStyle;
+  cursorBlink: boolean;
+  scrollback: number;
+  copyOnSelect: boolean;
+}
+
+export const DEFAULT_TERMINAL: TerminalPrefs = {
+  scheme: 'default',
+  fontFamily: '',
+  fontSize: 14,
+  lineHeight: 1.15,
+  cursorStyle: 'block',
+  cursorBlink: true,
+  scrollback: 10000,
+  copyOnSelect: false,
+};
+
+const clamp = (v: unknown, lo: number, hi: number, d: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+
+/** Validate untrusted stored values; anything invalid falls back to the default. */
+export function sanitizeTerminal(raw: unknown): TerminalPrefs {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_TERMINAL;
+  return {
+    scheme: typeof r.scheme === 'string' ? r.scheme : d.scheme,
+    fontFamily: typeof r.fontFamily === 'string' ? r.fontFamily.slice(0, 200) : d.fontFamily,
+    fontSize: Math.round(clamp(r.fontSize, 8, 32, d.fontSize)),
+    lineHeight: clamp(r.lineHeight, 1, 2, d.lineHeight),
+    cursorStyle: r.cursorStyle === 'bar' || r.cursorStyle === 'underline' ? r.cursorStyle : 'block',
+    cursorBlink: typeof r.cursorBlink === 'boolean' ? r.cursorBlink : d.cursorBlink,
+    scrollback: Math.round(clamp(r.scrollback, 1000, 100000, d.scrollback)),
+    copyOnSelect: typeof r.copyOnSelect === 'boolean' ? r.copyOnSelect : d.copyOnSelect,
+  };
+}
 
 class SettingsStore {
   theme = $state<ThemePref>('system');
   sidebarOpen = $state(true);
   systemDark = $state(true);
   sftpHeight = $state(320);
+  terminal = $state<TerminalPrefs>({ ...DEFAULT_TERMINAL });
+  settingsOpen = $state(false);
 
   resolved = $derived<'light' | 'dark'>(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
+
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -24,6 +70,7 @@ class SettingsStore {
       if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'system') this.theme = s.theme;
       if (typeof s.sidebar_open === 'boolean') this.sidebarOpen = s.sidebar_open;
       if (typeof s.sftp_height === 'number') this.sftpHeight = s.sftp_height;
+      this.terminal = sanitizeTerminal(s.terminal);
     } catch {
       /* defaults */
     }
@@ -36,6 +83,17 @@ class SettingsStore {
   cycleTheme() {
     this.setTheme(this.theme === 'system' ? 'light' : this.theme === 'light' ? 'dark' : 'system');
   }
+
+  /** Applies immediately (live) and persists after a short pause so sliders don't spam the database. */
+  updateTerminal(patch: Partial<TerminalPrefs>) {
+    this.terminal = sanitizeTerminal({ ...this.terminal, ...patch });
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => setSettings({ terminal: $state.snapshot(this.terminal) }).catch(() => {}), 300);
+  }
+  resetTerminal() {
+    this.updateTerminal({ ...DEFAULT_TERMINAL });
+  }
+
   setSftpHeight(h: number, persist: boolean) {
     this.sftpHeight = Math.round(h);
     if (persist) setSettings({ sftp_height: this.sftpHeight }).catch(() => {});

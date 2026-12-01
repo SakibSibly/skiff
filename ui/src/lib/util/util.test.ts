@@ -78,3 +78,79 @@ describe('format', () => {
     expect(parseOctal('7')).toBeNull();
   });
 });
+
+import { friendlyError } from './errors';
+import { toFontStack, DEFAULT_FONT_STACK } from '../theme/fonts';
+import { SCHEMES, schemeTheme, DEFAULT_DARK, DEFAULT_LIGHT } from '../theme/schemes';
+
+describe('friendlyError', () => {
+  it('has a specific title for each common failure', () => {
+    for (const [code, title] of [
+      ['dns', 'Host not found'],
+      ['connection_refused', 'Connection refused'],
+      ['timeout', 'Connection timed out'],
+      ['auth_failed', 'Authentication failed'],
+      ['hostkey_rejected', 'Host key rejected'],
+    ] as const) {
+      expect(friendlyError(code, 'm').title).toBe(title);
+    }
+    expect(friendlyError('weird', 'boom').detail).toBe('boom');
+  });
+});
+
+describe('fonts', () => {
+  it('builds safe font stacks', () => {
+    expect(toFontStack('Fira Code')).toBe('"Fira Code", monospace');
+    expect(toFontStack('"Fira Code", Hack')).toBe('"Fira Code", "Hack", monospace');
+    expect(toFontStack('')).toBe(DEFAULT_FONT_STACK);
+    expect(toFontStack('x; } body { display:none')).toBe(DEFAULT_FONT_STACK);
+  });
+});
+
+describe('schemes', () => {
+  it('ships at least six schemes with full ANSI palettes', () => {
+    expect(SCHEMES.length).toBeGreaterThanOrEqual(7);
+    for (const s of SCHEMES) {
+      expect(s.theme.background, s.id).toMatch(/^#/);
+      expect(s.theme.brightWhite, s.id).toMatch(/^#/);
+    }
+  });
+  it('default follows the app theme', () => {
+    expect(schemeTheme('default', true)).toBe(DEFAULT_DARK);
+    expect(schemeTheme('default', false)).toBe(DEFAULT_LIGHT);
+    expect(schemeTheme('dracula', false).background).toBe('#282a36');
+    expect(schemeTheme('unknown', true)).toBe(DEFAULT_DARK);
+  });
+});
+
+import { sanitizeTerminal, DEFAULT_TERMINAL } from '../stores/settings.svelte';
+
+describe('sanitizeTerminal', () => {
+  it('returns defaults for junk', () => {
+    expect(sanitizeTerminal(null)).toEqual(DEFAULT_TERMINAL);
+    expect(sanitizeTerminal('x')).toEqual(DEFAULT_TERMINAL);
+    expect(sanitizeTerminal({ fontSize: 'big', cursorStyle: 'wild', scrollback: NaN })).toEqual(DEFAULT_TERMINAL);
+  });
+  it('clamps ranges', () => {
+    const s = sanitizeTerminal({ fontSize: 500, lineHeight: 0.2, scrollback: 5 });
+    expect(s.fontSize).toBe(32);
+    expect(s.lineHeight).toBe(1);
+    expect(s.scrollback).toBe(1000);
+  });
+  it('keeps valid values', () => {
+    const s = sanitizeTerminal({
+      scheme: 'nord',
+      fontSize: 16,
+      cursorStyle: 'bar',
+      cursorBlink: false,
+      copyOnSelect: true,
+    });
+    expect(s).toMatchObject({
+      scheme: 'nord',
+      fontSize: 16,
+      cursorStyle: 'bar',
+      cursorBlink: false,
+      copyOnSelect: true,
+    });
+  });
+});
