@@ -20,6 +20,6 @@
       <button class="btn btn-primary" onclick={onadd}><Plus size={15} /> Add host</button>
       <button class="btn" onclick={onimport}><FileDown size={15} /> Import from ~/.ssh/config</button>
     </div>
-    <p class="m-0 flex items-center justify-center gap-2 text-[12px] text-muted"><Keyboard size={14} /> Ctrl+K search · Ctrl+Shift+T new host · Ctrl+Shift+W close tab · Ctrl+B sidebar</p>
+    <p class="m-0 flex items-center justify-center gap-2 text-[12px] text-muted"><Keyboard size={14} /> Ctrl+K search · Ctrl+Shift+T new host · Ctrl+Shift+W close tab · Ctrl+Shift+F files · Ctrl+B sidebar</p>
   </div>
 </div>

@@ -9,6 +9,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(commands::AppState::new().unwrap_or_else(|e| {
             eprintln!("skiff: cannot open the host database: {e}");
             std::process::exit(1);
@@ -38,6 +39,18 @@ fn main() {
             commands::ssh_config_import,
             commands::settings_get,
             commands::settings_set,
+            commands::sftp_open,
+            commands::sftp_close,
+            commands::sftp_list,
+            commands::sftp_stat,
+            commands::sftp_mkdir,
+            commands::sftp_rename,
+            commands::sftp_delete,
+            commands::sftp_chmod,
+            commands::sftp_upload,
+            commands::sftp_download,
+            commands::transfer_cancel,
+            commands::transfer_resolve,
         ])
         .run(tauri::generate_context!())
         .expect("error while running skiff");

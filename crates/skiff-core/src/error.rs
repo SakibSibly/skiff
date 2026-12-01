@@ -44,6 +44,10 @@ pub enum CoreError {
     Invalid(String),
     #[error("not found: {0}")]
     NotFound(String),
+    #[error("sftp error: {0}")]
+    Sftp(String),
+    #[error("{0} already exists")]
+    Exists(String),
     #[error("cancelled")]
     Cancelled,
     #[error("session closed")]
@@ -74,6 +78,8 @@ impl CoreError {
             Self::Database(_) => "database",
             Self::Invalid(_) => "invalid",
             Self::NotFound(_) => "not_found",
+            Self::Sftp(_) => "sftp",
+            Self::Exists(_) => "exists",
             Self::Cancelled => "cancelled",
             Self::Closed => "closed",
         }
@@ -81,3 +87,9 @@ impl CoreError {
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;
+
+impl From<russh_sftp::client::error::Error> for CoreError {
+    fn from(e: russh_sftp::client::error::Error) -> Self {
+        CoreError::Sftp(e.to_string())
+    }
+}

@@ -3,6 +3,9 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import TabBar from './lib/components/TabBar.svelte';
   import Terminal from './lib/components/Terminal.svelte';
+  import SftpPanel from './lib/components/SftpPanel.svelte';
+  import { getCurrentWebview } from '@tauri-apps/api/webview';
+  import { getUploadTarget } from './lib/sftp/registry';
   import Welcome from './lib/components/Welcome.svelte';
   import HostDialog from './lib/components/HostDialog.svelte';
   import ConfirmDialog from './lib/components/ConfirmDialog.svelte';
@@ -19,6 +22,8 @@
   let groupDialog = $state<{ title: string; initial: string; run: (name: string) => Promise<void> } | null>(null);
   let importOpen = $state(false);
   let notice = $state('');
+  let dropping = $state(false);
+  const dropTarget = $derived(tabsStore.active && tabsStore.active.sessionId ? getUploadTarget(tabsStore.active.id) : undefined);
 
   function fail(e: unknown) {
     notice = (e as { message?: string })?.message ?? String(e);
@@ -28,6 +33,29 @@
   onMount(() => {
     settings.load();
     hostsStore.load();
+    let unlisten: (() => void) | undefined;
+    // OS file drag-and-drop gives real paths (not available to plain HTML5 drop events).
+    getCurrentWebview()
+      .onDragDropEvent(async (ev) => {
+        const p = ev.payload;
+        if (p.type === 'enter' || p.type === 'over') dropping = true;
+        else if (p.type === 'leave') dropping = false;
+        else if (p.type === 'drop') {
+          dropping = false;
+          const tab = tabsStore.active;
+          if (!tab?.sessionId || !p.paths.length) return fail({ message: 'Connect to a host first to upload files.' });
+          if (!tab.sftpOpen) tab.sftpOpen = true;
+          for (let i = 0; i < 50; i++) {
+            const t = getUploadTarget(tab.id);
+            if (t?.ready()) return void (await t.upload(p.paths));
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          fail({ message: 'The file browser did not open in time; try again.' });
+        }
+      })
+      .then((u) => (unlisten = u))
+      .catch(() => {});
+    return () => unlisten?.();
   });
 
   $effect(() => {
@@ -82,6 +110,7 @@
     else if (k === 'k' && (plain || e.shiftKey)) { e.preventDefault(); if (!settings.sidebarOpen) settings.toggleSidebar(); setTimeout(() => searchEl?.focus(), 0); }
     else if (k === 't' && (plain || e.shiftKey)) { e.preventDefault(); hostDialog = { host: null }; }
     else if (k === 'w' && (plain || e.shiftKey)) { if (tabsStore.activeId) { e.preventDefault(); tabsStore.close(tabsStore.activeId); } }
+    else if (k === 'f' && e.shiftKey) { if (tabsStore.activeId) { e.preventDefault(); tabsStore.toggleSftp(); } }
     else if (k === 'b' && (plain || e.shiftKey)) { e.preventDefault(); settings.toggleSidebar(); }
   }
 </script>
@@ -109,7 +138,10 @@
     <TabBar />
     <div class="relative min-h-0 flex-1 bg-bg">
       {#each tabsStore.tabs as t (t.id)}
-        <Terminal tab={t} active={t.id === tabsStore.activeId} />
+        <div class="absolute inset-0 flex flex-col" class:hidden={t.id !== tabsStore.activeId}>
+          <Terminal tab={t} active={t.id === tabsStore.activeId} />
+          {#if t.sftpOpen}<SftpPanel tab={t} />{/if}
+        </div>
       {/each}
       {#if !tabsStore.tabs.length}
         <Welcome hasHosts={hostsStore.hosts.length > 0} onadd={() => (hostDialog = { host: null })} onimport={() => (importOpen = true)} />
@@ -144,6 +176,11 @@
 {/if}
 {#if importOpen}
   <ImportDialog onclose={() => (importOpen = false)} ondone={() => hostsStore.load()} />
+{/if}
+{#if dropping}
+  <div class="pointer-events-none fixed inset-3 z-[65] grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-lg font-medium backdrop-blur-sm" role="status">
+    {#if tabsStore.active?.sessionId}Drop files or folders to upload to {dropTarget?.cwd() || 'the remote home folder'}{:else}Connect to a host to upload files{/if}
+  </div>
 {/if}
 {#if notice}
   <div class="fixed bottom-8 left-1/2 z-[60] -translate-x-1/2 rounded-md border border-danger bg-surface px-4 py-2 shadow-md" role="alert">{notice}</div>

@@ -33,3 +33,22 @@ current stack and treating RAM as an M4 tuning item (see `docs/DECISIONS.md`).
 
 Spike-only harness: `SKIFF_BENCH='{"host":...,"cmds":[{"name","cmd","bytes"}]}' ./target/release/skiff`
 (`ui/src/lib/bench.ts`, `bench_*` commands). Remove after M0.
+
+## M3: SFTP throughput and memory
+
+Loopback to the same `linuxserver/openssh-server` container, 2 GiB file, release build
+(`SKIFF_TEST_BIG=1 cargo test --release -p skiff-core --test sftp_integration large_upload -- --nocapture`).
+
+| Test | Skiff | `scp` CLI | Budget |
+|------|-------|-----------|--------|
+| Upload 2 GiB | **650 MiB/s** | 642 MiB/s | within ~80% of CLI: **PASS** |
+| Download 2 GiB | **598 MiB/s** | 595 MiB/s | within ~80% of CLI: **PASS** |
+| RSS growth during a 2 GiB upload | **+1 MiB** (7 → 9 MiB peak in the test process) | n/a | < +50 MB: **PASS** |
+
+Findings:
+- Cipher choice dominated. With russh's default order (ChaCha20-Poly1305 first) uploads ran at ~420-455 MiB/s
+  (about 66-71% of scp). Preferring AES-GCM (hardware accelerated) lifted that to scp parity, so the client now
+  offers AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305, then AES-CTR as a fallback for old servers.
+- SFTP write packet size (60/120/250 KiB) and concurrent writes (16/32) made no measurable difference; kept 60 KiB / 16.
+- Memory stays flat because transfers stream through a 256 KiB buffer and russh-sftp bounds in-flight requests.
+- Cancel of a 1 GiB upload takes well under 3 s and removes the partial `.skiff-part` file (tested).

@@ -46,7 +46,9 @@
   const LIGHT = { background: '#ffffff', foreground: '#1a2230', cursor: '#0d9488', selectionBackground: '#0d948833' };
 
   $effect(() => {
-    if (term) term.options.theme = settings.resolved === 'dark' ? DARK : LIGHT;
+    // Read the setting first so the effect always tracks it, even before the terminal exists.
+    const theme = settings.resolved === 'dark' ? DARK : LIGHT;
+    if (term) term.options.theme = theme;
   });
 
   $effect(() => {
@@ -64,6 +66,7 @@
       tabsStore.setStatus(tab.id, e.state);
       reason = e.reason;
       if (e.state === 'disconnected') {
+        tabsStore.setSession(tab.id, null);
         term.write(`\r\n\x1b[31m[Disconnected${e.reason ? ': ' + e.reason : ''}]\x1b[0m\r\n`);
       }
     } else if (e.type === 'hostkey_prompt') {
@@ -82,6 +85,7 @@
     error = null;
     reason = null;
     tabsStore.setStatus(tab.id, 'connecting');
+    tabsStore.setSession(tab.id, null);
     sid = null;
     try {
       sid = await openSession(
@@ -97,6 +101,7 @@
         onEvent,
       );
       tabsStore.setStatus(tab.id, 'connected');
+      tabsStore.setSession(tab.id, sid);
       if (current.host_id) hostsStore.load(); // refresh last-connected time
       if (active) term.focus();
     } catch (e) {
@@ -187,7 +192,7 @@
   });
 </script>
 
-<div class="relative h-full w-full" class:hidden={!active}>
+<div class="relative min-h-0 flex-1">
   <div class="h-full w-full p-2" bind:this={el}></div>
 
   {#if tab.status === 'disconnected' && !secretNeeded}

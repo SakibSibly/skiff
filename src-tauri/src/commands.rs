@@ -12,6 +12,9 @@ use skiff_core::secrets::{delete_host_secrets, KeyringStore, SecretKind, SecretS
 use skiff_core::session::{
     self, AuthMethod, ConnectParams, HostKeyDecision, Secret, SessionEvent, SessionHandle,
 };
+use skiff_core::sftp::{
+    Entry as FileEntry, Listing, Resolution, Sftp, TransferEvent, TransferInfo, TransferQueue,
+};
 use skiff_core::ssh_config::{self, ImportReport};
 use skiff_core::CoreError;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -30,6 +33,12 @@ pub struct AppState {
     pending: Arc<Pending>,
     secrets: Arc<dyn SecretStore>,
     store: Arc<HostStore>,
+    sftps: Mutex<HashMap<String, SftpEntry>>,
+}
+
+struct SftpEntry {
+    sftp: Sftp,
+    queue: TransferQueue,
 }
 
 impl AppState {
@@ -41,6 +50,7 @@ impl AppState {
             pending: Arc::default(),
             secrets: Arc::new(KeyringStore),
             store: Arc::new(HostStore::open(&path)?),
+            sftps: Mutex::default(),
         })
     }
 }
@@ -500,4 +510,164 @@ pub fn settings_set(
         state.store.setting_set(k, v)?;
     }
     Ok(state.store.settings_all()?)
+}
+
+// ---- SFTP ----
+
+fn sftp_of(state: &State<'_, AppState>, id: &str) -> Result<(Sftp, TransferQueue), AppError> {
+    state
+        .sftps
+        .lock()
+        .unwrap()
+        .get(id)
+        .map(|e| (e.sftp.clone(), e.queue.clone()))
+        .ok_or_else(|| err("not_found", "no such sftp session"))
+}
+
+/// Open an SFTP channel on an existing SSH session. Transfer events arrive on `events`.
+#[tauri::command]
+pub async fn sftp_open(
+    state: State<'_, AppState>,
+    session_id: String,
+    events: Channel<TransferEvent>,
+) -> Result<String, AppError> {
+    let session = get(&state, &session_id)?;
+    let sftp = Sftp::new(session.open_sftp().await?);
+    let (tx, mut rx) = mpsc::unbounded_channel::<TransferEvent>();
+    tokio::spawn(async move {
+        while let Some(e) = rx.recv().await {
+            if events.send(e).is_err() {
+                break;
+            }
+        }
+    });
+    let queue = TransferQueue::new(sftp.clone(), tx);
+    let id = format!("sftp-{session_id}");
+    // Re-opening replaces (and cancels) any previous SFTP session for this SSH session.
+    let old = state
+        .sftps
+        .lock()
+        .unwrap()
+        .insert(id.clone(), SftpEntry { sftp, queue });
+    if let Some(o) = old {
+        o.queue.cancel_all();
+    }
+    Ok(id)
+}
+
+#[tauri::command]
+pub async fn sftp_close(state: State<'_, AppState>, sftp_id: String) -> Result<(), AppError> {
+    let e = state.sftps.lock().unwrap().remove(&sftp_id);
+    if let Some(e) = e {
+        e.queue.cancel_all();
+        e.sftp.close().await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn sftp_list(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+) -> Result<Listing, AppError> {
+    Ok(sftp_of(&state, &sftp_id)?.0.list(&path).await?)
+}
+
+#[tauri::command]
+pub async fn sftp_stat(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+) -> Result<FileEntry, AppError> {
+    Ok(sftp_of(&state, &sftp_id)?.0.stat(&path).await?)
+}
+
+#[tauri::command]
+pub async fn sftp_mkdir(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+) -> Result<(), AppError> {
+    Ok(sftp_of(&state, &sftp_id)?.0.mkdir(&path).await?)
+}
+
+#[tauri::command]
+pub async fn sftp_rename(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    from: String,
+    to: String,
+) -> Result<(), AppError> {
+    Ok(sftp_of(&state, &sftp_id)?.0.rename(&from, &to).await?)
+}
+
+#[tauri::command]
+pub async fn sftp_delete(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+    recursive: bool,
+) -> Result<(), AppError> {
+    Ok(sftp_of(&state, &sftp_id)?
+        .0
+        .delete(&path, recursive)
+        .await?)
+}
+
+#[tauri::command]
+pub async fn sftp_chmod(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+    mode: u32,
+) -> Result<(), AppError> {
+    Ok(sftp_of(&state, &sftp_id)?.0.chmod(&path, mode).await?)
+}
+
+#[tauri::command]
+pub async fn sftp_upload(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    local_paths: Vec<String>,
+    remote_dir: String,
+) -> Result<Vec<TransferInfo>, AppError> {
+    let q = sftp_of(&state, &sftp_id)?.1;
+    let paths = local_paths.into_iter().map(PathBuf::from).collect();
+    Ok(q.upload(paths, remote_dir).await?)
+}
+
+#[tauri::command]
+pub async fn sftp_download(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    remote_paths: Vec<String>,
+    local_dir: String,
+) -> Result<Vec<TransferInfo>, AppError> {
+    let q = sftp_of(&state, &sftp_id)?.1;
+    Ok(q.download(remote_paths, PathBuf::from(local_dir)).await?)
+}
+
+#[tauri::command]
+pub fn transfer_cancel(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    id: u64,
+) -> Result<(), AppError> {
+    sftp_of(&state, &sftp_id)?.1.cancel(id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn transfer_resolve(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    conflict_id: u64,
+    resolution: Resolution,
+    apply_to_all: bool,
+) -> Result<(), AppError> {
+    sftp_of(&state, &sftp_id)?
+        .1
+        .resolve_conflict(conflict_id, resolution, apply_to_all);
+    Ok(())
 }

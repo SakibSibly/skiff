@@ -142,6 +142,7 @@ enum Cmd {
 pub struct SessionHandle {
     pub id: SessionId,
     tx: mpsc::UnboundedSender<Cmd>,
+    ssh: Arc<Handle>,
 }
 
 impl SessionHandle {
@@ -157,6 +158,23 @@ impl SessionHandle {
     }
     pub fn close(&self) {
         let _ = self.tx.send(Cmd::Close);
+    }
+
+    /// Open an SFTP subsystem on a new channel of this connection.
+    pub async fn open_sftp(&self) -> Result<russh_sftp::client::SftpSession> {
+        let channel = self.ssh.channel_open_session().await?;
+        channel.request_subsystem(true, "sftp").await?;
+        russh_sftp::client::SftpSession::new_with_config(
+            channel.into_stream(),
+            russh_sftp::client::Config {
+                max_write_packet_len: 120 * 1024,
+                max_concurrent_writes: 32,
+                request_timeout_secs: 30,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|e| CoreError::Sftp(e.to_string()))
     }
 }
 
@@ -401,6 +419,19 @@ pub async fn open(
     let config = Arc::new(client::Config {
         inactivity_timeout: None,
         keepalive_interval: Some(Duration::from_secs(30)),
+        preferred: russh::Preferred {
+            // AES-GCM first: hardware accelerated on common CPUs, noticeably faster bulk transfers.
+            cipher: std::borrow::Cow::Borrowed(&[
+                russh::cipher::AES_256_GCM,
+                russh::cipher::AES_128_GCM,
+                russh::cipher::CHACHA20_POLY1305,
+                // Fallbacks for older servers (still considered safe; CBC/3DES stay disabled).
+                russh::cipher::AES_256_CTR,
+                russh::cipher::AES_192_CTR,
+                russh::cipher::AES_128_CTR,
+            ]),
+            ..russh::Preferred::DEFAULT
+        },
         ..Default::default()
     });
     let rejection = Arc::new(Mutex::new(None));
@@ -448,6 +479,8 @@ pub async fn open(
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Cmd>();
     let id = SessionId::new();
+    let ssh = Arc::new(handle);
+    let task_ssh = ssh.clone();
 
     tokio::spawn(async move {
         let mut reason: Option<String> = None;
@@ -482,11 +515,13 @@ pub async fn open(
                 },
             }
         }
-        let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
+        let _ = task_ssh
+            .disconnect(Disconnect::ByApplication, "", "en")
+            .await;
         send_status(&events, Status::Disconnected { reason }).await;
     });
 
-    Ok(SessionHandle { id, tx })
+    Ok(SessionHandle { id, tx, ssh })
 }
 
 #[cfg(test)]

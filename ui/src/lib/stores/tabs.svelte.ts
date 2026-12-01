@@ -9,6 +9,9 @@ export interface Tab {
   title: string;
   params: SessionParams;
   status: Status;
+  /** Live SSH session id (null while disconnected). */
+  sessionId: string | null;
+  sftpOpen: boolean;
 }
 
 export function paramsForHost(h: Host): SessionParams {
@@ -34,7 +37,7 @@ class TabsStore {
   active = $derived(this.tabs.find((t) => t.id === this.activeId) ?? null);
 
   open(title: string, params: SessionParams) {
-    const tab: Tab = { id: crypto.randomUUID(), title, params, status: 'connecting' };
+    const tab: Tab = { id: crypto.randomUUID(), title, params, status: 'connecting', sessionId: null, sftpOpen: false };
     this.tabs.push(tab);
     this.activeId = tab.id;
   }
@@ -44,6 +47,16 @@ class TabsStore {
     if (i < 0) return;
     this.tabs.splice(i, 1);
     if (this.activeId === id) this.activeId = (this.tabs[i] ?? this.tabs[i - 1])?.id ?? null;
+  }
+
+  setSession(id: string, sessionId: string | null) {
+    const t = this.tabs.find((t) => t.id === id);
+    if (t) t.sessionId = sessionId;
+  }
+
+  toggleSftp(id: string | null = this.activeId) {
+    const t = this.tabs.find((t) => t.id === id);
+    if (t) t.sftpOpen = !t.sftpOpen;
   }
 
   setStatus(id: string, status: Status) {
