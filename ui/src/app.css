@@ -1,0 +1,3 @@
+:root { --bg:#14171f; --fg:#e2e8f0; --muted:#8b95a7; --accent:#5eead4; --border:#2a3040; --radius:8px; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }

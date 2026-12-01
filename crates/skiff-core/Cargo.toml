@@ -1,0 +1,11 @@
+[package]
+name = "skiff-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+russh = "0.65.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }

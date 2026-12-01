@@ -1,0 +1,15 @@
+[package]
+name = "skiff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Modern SSH client with SFTP"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+skiff-core = { path = "../crates/skiff-core" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
