@@ -98,9 +98,20 @@ cargo tauri dev                        # run with hot reload
 cargo tauri build --bundles rpm        # → target/release/bundle/rpm/*.rpm
 ```
 
-A COPR/Fedora-style source `skiff.spec` is not included in the MVP (planned as `packaging/skiff.spec`).
-Note that Tauri's RPM bundler adds a prebuilt, hash-pinned GStreamer plugin for `asset://` media that Skiff does
-not use; see `docs/DECISIONS.md`.
+### Source RPM (COPR / Fedora-style, no prebuilt blobs)
+
+`packaging/skiff.spec` builds `skiff` from source with `rpmbuild`, fully offline: crates come from `cargo vendor`
+and the frontend from a pre-built `ui/dist`. It does **not** include the prebuilt GStreamer plugin that Tauri's
+RPM bundler adds (see `docs/DECISIONS.md`), and it derives its library dependencies automatically.
+
+```bash
+git commit -a                                   # make-sources archives HEAD
+packaging/make-sources.sh ~/skiff-sources       # needs git, cargo, pnpm, zstd
+sudo dnf builddep packaging/skiff.spec
+rpmbuild -ba packaging/skiff.spec --define "_sourcedir $HOME/skiff-sources"
+```
+
+For COPR, upload the resulting SRPM (about 86 MB because it carries the vendored crates).
 
 ## Development
 
