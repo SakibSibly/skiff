@@ -1,0 +1,25 @@
+# Build output
+/target/
+src-tauri/target/
+ui/node_modules/
+node_modules/
+ui/dist/
+ui/.svelte-kit/
+src-tauri/gen/
+
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.key
+id_*
+!*.pub
+
+# Local data
+*.db
+*.db-journal
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
