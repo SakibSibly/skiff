@@ -16,6 +16,9 @@ Rocky, Alma and openSUSE. No account, no telemetry: nothing leaves your machine 
   duplicate/edit/delete, one-way import from `~/.ssh/config`.
 - **Terminal**: xterm.js with the WebGL renderer, 256-colour/truecolour, 10,000-line scrollback, clickable URLs,
   `Ctrl+Shift+C` / `Ctrl+Shift+V`, resize propagation, reconnect.
+- **Automatic colouring**: shell prompts (`user@host:~$`), errors, warnings, success words, IP addresses and
+  timestamps are coloured with your terminal colour scheme even when the server sends no colours, like the
+  preview in Settings (one checkbox turns it off).
 - **Tabs**: many concurrent sessions, drag to reorder, status indicators.
 - **Authentication**: password, private key (ed25519, RSA with SHA-2, ECDSA, with passphrase), SSH agent,
   keyboard-interactive (e.g. 2FA prompts).

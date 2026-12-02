@@ -183,3 +183,62 @@ describe('clampScale', () => {
     expect(clampScale(NaN)).toBe(1);
   });
 });
+
+import { compileRules, findMatches, sanitizeHighlight, DEFAULT_HIGHLIGHT } from '../terminal/highlight-rules';
+
+describe('automatic terminal highlighting', () => {
+  const find = (text: string, p = DEFAULT_HIGHLIGHT) =>
+    findMatches(text, compileRules(p)).map((m) => [text.slice(m.start, m.end), m.color]);
+
+  it('colours shell prompts like the settings preview', () => {
+    expect(find('user@host:~/projects$ ls')).toEqual([
+      ['user@host', 'green'],
+      ['~/projects', 'blue'],
+    ]);
+    expect(find('root@race:/# ')).toEqual([
+      ['root@race', 'green'],
+      ['/', 'blue'],
+    ]);
+    expect(find('dev@box:~$ ')).toEqual([
+      ['dev@box', 'green'],
+      ['~', 'blue'],
+    ]);
+  });
+  it('does not treat mid-line text as a prompt', () => {
+    expect(find('echo a@b:c$ x')).toEqual([]);
+  });
+  it('colours errors, warnings, success, info, IPs and times', () => {
+    expect(find('ERROR: connection refused')).toEqual([
+      ['ERROR', 'red'],
+      ['refused', 'red'],
+    ]);
+    expect(find('warning: deprecated')).toEqual([
+      ['warning', 'yellow'],
+      ['deprecated', 'yellow'],
+    ]);
+    expect(find('Tests passed, build OK')).toEqual([
+      ['passed', 'green'],
+      ['OK', 'green'],
+    ]);
+    expect(find('[debug] listening on 10.0.0.5:8080')).toEqual([
+      ['debug', 'cyan'],
+      ['10.0.0.5:8080', 'magenta'],
+    ]);
+    expect(find('2026-12-01 10:15:00 boot')).toEqual([['2026-12-01 10:15:00', 'blue']]);
+    expect(find('up 10:15:00')).toEqual([['10:15:00', 'blue']]);
+    expect(find('link fe80::1 and 2001:db8:0:0:0:0:0:1')).toEqual([
+      ['fe80::1', 'magenta'],
+      ['2001:db8:0:0:0:0:0:1', 'magenta'],
+    ]);
+  });
+  it('matches whole words only', () => {
+    expect(find('terrorist okapi errand')).toEqual([]);
+  });
+  it('can be switched off', () => {
+    expect(find('error', { enabled: false })).toEqual([]);
+  });
+  it('sanitises stored prefs, ignoring the old groups/custom shape', () => {
+    expect(sanitizeHighlight(null)).toEqual(DEFAULT_HIGHLIGHT);
+    expect(sanitizeHighlight({ enabled: false, groups: {}, custom: [{ pattern: 'x' }] })).toEqual({ enabled: false });
+  });
+});

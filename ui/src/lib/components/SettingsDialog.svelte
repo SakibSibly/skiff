@@ -163,6 +163,13 @@
       <label class="flex items-center gap-2">
         <input
           type="checkbox"
+          checked={t.highlight.enabled}
+          onchange={(e) => settings.updateTerminal({ highlight: { enabled: e.currentTarget.checked } })}
+        /> Colour prompts and keywords with the scheme (even if the server sends no colours)
+      </label>
+      <label class="flex items-center gap-2">
+        <input
+          type="checkbox"
           checked={t.cursorBlink}
           onchange={(e) => settings.updateTerminal({ cursorBlink: e.currentTarget.checked })}
         /> Blinking cursor

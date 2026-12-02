@@ -11,6 +11,7 @@
   import { schemeTheme } from '../theme/schemes';
   import { toFontStack } from '../theme/fonts';
   import { isZoomKey } from '../util/zoom';
+  import { Highlighter } from '../terminal/highlighter';
   import {
     openSession,
     writeSession,
@@ -33,6 +34,7 @@
 
   let el: HTMLDivElement;
   let term: Terminal;
+  let highlighter: Highlighter | undefined;
   let fit: FitAddon;
   let sid: string | null = null;
   let pendingAck = 0;
@@ -66,6 +68,7 @@
     term.options.lineHeight = p.lineHeight;
     term.options.cursorStyle = p.cursorStyle;
     term.options.cursorBlink = p.cursorBlink;
+    highlighter?.update(p.highlight, th);
     requestAnimationFrame(() => active && fit.fit());
   });
 
@@ -210,6 +213,8 @@
       /* falls back to the DOM renderer */
     }
     fit.fit();
+    highlighter = new Highlighter(term);
+    highlighter.update(prefs.highlight, theme);
 
     const enc = new TextEncoder();
     term.onData((d) => sid && writeSession(sid, enc.encode(d)));
@@ -264,6 +269,7 @@
   onDestroy(() => {
     clearInterval(ackTimer);
     ro?.disconnect();
+    highlighter?.dispose();
     if (sid) closeSession(sid);
     term?.dispose();
   });

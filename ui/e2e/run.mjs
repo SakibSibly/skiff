@@ -1,6 +1,6 @@
 // End-to-end smoke test: real app (tauri-driver + WebKitWebDriver) against a local sshd.
 // Prereqs: cargo build --release -p skiff --features tauri/custom-protocol; scripts/test-sshd.sh start; tauri-driver on :4444.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -22,6 +22,7 @@ const driver = spawn('tauri-driver', [], {
 });
 await new Promise((r) => setTimeout(r, 1500));
 let s;
+let savedClipboard = null; // the user's clipboard text, restored at the end when the clipboard step ran
 let step = 'start';
 const shot = async (n) => {
   await new Promise((r) => setTimeout(r, 350));
@@ -92,35 +93,52 @@ try {
   await shot('05-terminal');
 
   log('clipboard: copy a selection (triple-click + Ctrl+Shift+C) and paste (Ctrl+Shift+V)');
-  const { execFileSync } = await import('node:child_process');
   let haveWl = true;
   try {
     execFileSync('wl-paste', ['--version']);
   } catch {
     haveWl = false;
   }
-  if (haveWl) {
+  // Wayland only lets the focused window write the clipboard; a background test window may not have focus.
+  let clipboardTested = false;
+  if (haveWl && (await s.exec('return document.hasFocus()'))) {
+    clipboardTested = true;
+    try {
+      savedClipboard = execFileSync('wl-paste', ['--no-newline'], { encoding: 'utf8' }); // restored at the end
+    } catch {
+      /* clipboard was empty */
+    }
     await shot('05b-before-clipboard');
-    execFileSync('wl-copy', ['--clear'], { stdio: 'ignore' });
-    await s.call('POST', '/actions', {
-      actions: [
-        {
-          type: 'pointer',
-          id: 'm4',
-          parameters: { pointerType: 'mouse' },
-          actions: [
-            { type: 'pointerMove', duration: 0, origin: 'viewport', x: 450, y: 83 },
-            ...[0, 1, 2].flatMap(() => [
-              { type: 'pointerDown', button: 0 },
-              { type: 'pointerUp', button: 0 },
-            ]),
-          ],
-        },
-      ],
-    });
-    await s.chord(['Control', 'Shift', 'C']);
-    await new Promise((r) => setTimeout(r, 400));
-    const copied = execFileSync('wl-paste', ['--no-newline'], { encoding: 'utf8' });
+    // Selecting + copying depends on window focus under Wayland, so retry a few times.
+    let copied = '';
+    for (let attempt = 0; attempt < 4 && !copied.includes('touch e2e-'); attempt++) {
+      execFileSync('wl-copy', ['--clear'], { stdio: 'ignore' });
+      await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+      await s.call('POST', '/actions', {
+        actions: [
+          {
+            type: 'pointer',
+            id: 'm4',
+            parameters: { pointerType: 'mouse' },
+            actions: [
+              { type: 'pointerMove', duration: 0, origin: 'viewport', x: 450, y: 83 },
+              ...[0, 1, 2].flatMap(() => [
+                { type: 'pointerDown', button: 0 },
+                { type: 'pointerUp', button: 0 },
+              ]),
+            ],
+          },
+        ],
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      await s.chord(['Control', 'Shift', 'C']);
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        copied = execFileSync('wl-paste', ['--no-newline'], { encoding: 'utf8' });
+      } catch {
+        copied = '';
+      }
+    }
     if (!copied.includes('touch e2e-'))
       throw new Error('clipboard did not receive the selection: ' + JSON.stringify(copied));
     execFileSync('wl-copy', ['touch pasted-ok.marker'], { stdio: 'ignore' });
@@ -129,13 +147,13 @@ try {
     await new Promise((r) => setTimeout(r, 400));
     await s.keys('\n');
     await new Promise((r) => setTimeout(r, 600));
-  } else console.log('  (wl-paste not found: clipboard step skipped)');
+  } else console.log('  (clipboard step skipped: needs wl-paste and a focused window)');
 
   log('open SFTP panel and see the marker file');
   await s.click(await s.css('button[aria-label="Toggle file browser"]'));
   await s.waitCss('section[aria-label="SFTP file browser"]');
   await s.waitFor(() => s.xpath('//div[@role="row"][contains(., "e2e-42.marker")]'), 'marker in listing', 20000);
-  if (haveWl)
+  if (clipboardTested)
     await s.waitFor(
       () => s.xpath('//div[@role="row"][contains(., "pasted-ok.marker")]'),
       'pasted command ran (Ctrl+Shift+V works)',
@@ -234,6 +252,46 @@ try {
   await s.waitFor(async () => (await hud()).includes('14px'), 'zoom out to 14px');
   await s.chord(['Control', '0']);
   await s.waitFor(async () => (await hud()).includes('15px'), 'reset to 15px');
+
+  log('keyword highlighting: plain server output gets coloured, and can be switched off');
+  const colored = async (name) => {
+    await shot(name);
+    // Count red-ish pixels (the default scheme's red in light or dark) inside the terminal area.
+    const py = `from PIL import Image; im=Image.open(${JSON.stringify(join(out, name + '.png'))}).convert('RGB'); w,h=im.size
+n=0
+for y in range(60,int(h*0.5)):
+    for x in range(310,w-20):
+        r,g,b=im.getpixel((x,y))
+        if r>170 and g<130 and b<130 and r-g>70: n+=1
+print(n)`;
+    return Number(execFileSync('python3', ['-c', py], { encoding: 'utf8' }));
+  };
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.keys("clear; printf 'ERROR: build failed on 10.0.0.5\\nwarning: deprecated api\\nall tests passed OK\\n'\n");
+  await new Promise((r) => setTimeout(r, 1200));
+  const withHl = await colored('10c-highlight-on');
+  if (withHl < 150) throw new Error('highlighting did not colour the plain text (red pixels: ' + withHl + ')');
+  await s.chord(['Control', ',']);
+  await s.waitText('h2', 'Settings');
+  await s.exec(
+    "[...document.querySelectorAll('div[role=dialog] label')].find((l) => l.textContent.includes('Colour prompts and keywords')).querySelector('input').click()",
+  );
+  await s.exec(
+    "[...document.querySelectorAll('div[role=dialog] button')].find((b) => b.textContent.trim() === 'Done').click()",
+  );
+  await new Promise((r) => setTimeout(r, 900));
+  const withoutHl = await colored('10d-highlight-off');
+  if (withoutHl > withHl / 5)
+    throw new Error('turning highlighting off did not remove the colours (' + withoutHl + ' vs ' + withHl + ')');
+  await s.chord(['Control', ',']);
+  await s.waitText('h2', 'Settings');
+  await s.exec(
+    "[...document.querySelectorAll('div[role=dialog] label')].find((l) => l.textContent.includes('Colour prompts and keywords')).querySelector('input').click()",
+  );
+  await s.exec(
+    "[...document.querySelectorAll('div[role=dialog] button')].find((b) => b.textContent.trim() === 'Done').click()",
+  );
+  console.log(`   red pixels: on=${withHl} off=${withoutHl}`);
 
   log('command palette -> settings');
   await s.exec('document.activeElement && document.activeElement.blur()');
@@ -344,6 +402,7 @@ try {
   }
   process.exitCode = 1;
 } finally {
+  if (savedClipboard !== null) execFileSync('wl-copy', [savedClipboard], { stdio: 'ignore' });
   await s?.quit();
   driver.kill();
 }

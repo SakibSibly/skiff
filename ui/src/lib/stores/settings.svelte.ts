@@ -1,4 +1,5 @@
 import { getSettings, setSettings } from '../api/hosts';
+import { DEFAULT_HIGHLIGHT, sanitizeHighlight, type HighlightPrefs } from '../terminal/highlight-rules';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type CursorStyle = 'block' | 'bar' | 'underline';
@@ -12,6 +13,8 @@ export interface TerminalPrefs {
   cursorBlink: boolean;
   scrollback: number;
   copyOnSelect: boolean;
+  /** Client-side keyword highlighting (works even when the server sends no colours). */
+  highlight: HighlightPrefs;
 }
 
 export const DEFAULT_TERMINAL: TerminalPrefs = {
@@ -23,6 +26,7 @@ export const DEFAULT_TERMINAL: TerminalPrefs = {
   cursorBlink: true,
   scrollback: 10000,
   copyOnSelect: false,
+  highlight: DEFAULT_HIGHLIGHT,
 };
 
 const clamp = (v: unknown, lo: number, hi: number, d: number) =>
@@ -45,6 +49,7 @@ export function sanitizeTerminal(raw: unknown): TerminalPrefs {
     cursorBlink: typeof r.cursorBlink === 'boolean' ? r.cursorBlink : d.cursorBlink,
     scrollback: Math.round(clamp(r.scrollback, 1000, 100000, d.scrollback)),
     copyOnSelect: typeof r.copyOnSelect === 'boolean' ? r.copyOnSelect : d.copyOnSelect,
+    highlight: sanitizeHighlight(r.highlight),
   };
 }
 
