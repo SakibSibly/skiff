@@ -9,6 +9,9 @@ interface Tracked {
 
 const MAX_LINE = 1000;
 const DEBOUNCE_MS = 80;
+/** Output faster than this (bytes per 100 ms) counts as a flood: scanning waits until it settles. */
+const FLOOD_BYTES = 16 * 1024;
+const FLOOD_WINDOW_MS = 100;
 
 /**
  * Client-side keyword highlighting for the visible terminal rows. The remote output is untouched: matches are
@@ -23,6 +26,7 @@ export class Highlighter {
   private cell: IBufferCell | undefined;
   private subs: { dispose(): void }[] = [];
   private disposed = false;
+  private recent: { t: number; n: number }[] = [];
 
   constructor(private term: Terminal) {
     this.subs.push(
@@ -43,6 +47,27 @@ export class Highlighter {
   private color(name: ColorName): string | undefined {
     const t = this.theme;
     return t[name] ?? undefined;
+  }
+
+  /** Tell the highlighter that `n` bytes of output arrived (used to detect floods). */
+  noteBytes(n: number) {
+    const t = performance.now();
+    this.recent.push({ t, n });
+    while (this.recent.length && t - this.recent[0].t > FLOOD_WINDOW_MS) this.recent.shift();
+  }
+
+  private flooding(): boolean {
+    const t = performance.now();
+    let sum = 0;
+    for (const r of this.recent) if (t - r.t <= FLOOD_WINDOW_MS) sum += r.n;
+    return sum > FLOOD_BYTES;
+  }
+
+  private trigger() {
+    if (this.disposed) return;
+    if (this.flooding()) return this.schedule();
+    clearTimeout(this.timer);
+    this.scan();
   }
 
   private schedule() {

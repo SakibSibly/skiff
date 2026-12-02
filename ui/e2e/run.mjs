@@ -293,6 +293,14 @@ print(n)`;
   );
   console.log(`   red pixels: on=${withHl} off=${withoutHl}`);
 
+  log('create a group (regression: dialog handler read stale state)');
+  await s.click(await s.css('button[aria-label="New group"]'));
+  await s.type(await s.css('div[role=dialog] input'), 'lab servers');
+  await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Save"]'));
+  await s.waitFor(() => s.xpath('//button[@aria-expanded][contains(., "lab servers")]'), 'new group in the sidebar');
+  if (await s.exec("return !!document.querySelector('[role=alert]')"))
+    throw new Error('an error was shown after creating a group');
+
   log('command palette -> settings');
   await s.exec('document.activeElement && document.activeElement.blur()');
   await s.chord(['Control', 'Shift', 'P']);

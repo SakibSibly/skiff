@@ -113,6 +113,7 @@
         { ...$state.snapshot(current), cols: term.cols, rows: term.rows },
         (b) => {
           const n = b.length;
+          highlighter?.noteBytes(n);
           term.write(b, () => {
             // Ack in batches so acks don't dominate IPC traffic.
             pendingAck += n;

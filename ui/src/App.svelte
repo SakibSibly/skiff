@@ -371,9 +371,11 @@
     label="Name"
     initial={gd.initial}
     onsubmit={async (n) => {
+      // Read before closing: `gd` is derived from `groupDialog`, which becomes null below.
+      const run = gd.run;
       groupDialog = null;
       try {
-        await gd.run(n);
+        await run(n);
       } catch (e) {
         fail(e);
       }
