@@ -10,6 +10,7 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(commands::AppState::new().unwrap_or_else(|e| {
             eprintln!("skiff: cannot open the host database: {e}");
             std::process::exit(1);
