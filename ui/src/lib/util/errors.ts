@@ -17,7 +17,7 @@ export function friendlyError(code: string, message: string, target = 'the serve
       return {
         title: 'Connection refused',
         detail: message,
-        hint: `Nothing is accepting SSH connections at that address and port. Check the port number and that the SSH service is running on ${target}.`,
+        hint: `Nothing is accepting SSH connections at that address and port. Check the port number and that the SSH service is running and listening on ${target}.`,
       };
     case 'timeout':
       return {

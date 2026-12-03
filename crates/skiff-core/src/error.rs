@@ -8,8 +8,8 @@ pub enum CoreError {
     Dns(String),
     #[error("connection refused by {0}")]
     ConnectionRefused(String),
-    #[error("connection timed out")]
-    Timeout,
+    #[error("connection to {0} timed out")]
+    Timeout(String),
     #[error("connection failed: {0}")]
     Connect(String),
     #[error("authentication failed (check username and credentials)")]
@@ -60,7 +60,7 @@ impl CoreError {
         match self {
             Self::Dns(_) => "dns",
             Self::ConnectionRefused(_) => "connection_refused",
-            Self::Timeout => "timeout",
+            Self::Timeout(_) => "timeout",
             Self::Connect(_) => "connect",
             Self::AuthFailed => "auth_failed",
             Self::PasswordRequired => "password_required",

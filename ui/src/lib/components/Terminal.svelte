@@ -284,7 +284,7 @@
       <ConnectionError
         code={error.code}
         message={error.message}
-        target={current.host}
+        target={`${current.host}:${current.port}`}
         onretry={reconnect}
         onedit={current.host_id && onedit ? () => onedit(current.host_id!) : undefined}
         onclose={() => tabsStore.close(tab.id)}

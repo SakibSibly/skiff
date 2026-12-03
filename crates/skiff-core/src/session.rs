@@ -257,17 +257,17 @@ impl Handler for Client {
     }
 }
 
-fn map_connect_err(e: russh::Error, host: &str) -> CoreError {
+fn map_connect_err(e: russh::Error, host: &str, port: u16) -> CoreError {
     if let russh::Error::IO(io) = &e {
         let msg = io.to_string();
         if io.kind() == std::io::ErrorKind::ConnectionRefused {
-            return CoreError::ConnectionRefused(host.to_string());
+            return CoreError::ConnectionRefused(format!("{host}:{port}"));
         }
         if msg.contains("lookup") || msg.contains("Name or service") || msg.contains("resolve") {
             return CoreError::Dns(host.to_string());
         }
         if io.kind() == std::io::ErrorKind::TimedOut {
-            return CoreError::Timeout;
+            return CoreError::Timeout(format!("{host}:{port}"));
         }
         return CoreError::Connect(msg);
     }
@@ -448,14 +448,14 @@ pub async fn open(
         client::connect(config, (params.host.as_str(), params.port), handler),
     )
     .await
-    .map_err(|_| CoreError::Timeout)?;
+    .map_err(|_| CoreError::Timeout(format!("{}:{}", params.host, params.port)))?;
     let mut handle = match connected {
         Ok(h) => h,
         Err(e) => {
             if let Some(r) = rejection.lock().unwrap().take() {
                 return Err(r);
             }
-            return Err(map_connect_err(e, &params.host));
+            return Err(map_connect_err(e, &params.host, params.port));
         }
     };
 
