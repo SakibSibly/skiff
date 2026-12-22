@@ -7,6 +7,7 @@
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { getUploadTarget } from './lib/sftp/registry';
   import { zoomStep } from './lib/util/zoom';
+  import { altDigit, tabIndexForDigit } from './lib/util/tabkey';
   import Welcome from './lib/components/Welcome.svelte';
   import HostDialog from './lib/components/HostDialog.svelte';
   import ConfirmDialog from './lib/components/ConfirmDialog.svelte';
@@ -213,7 +214,7 @@
     ...tabsStore.tabs.map((t) => ({
       id: `tab-${t.id}`,
       label: `Switch to tab: ${t.title}`,
-      hint: t.status,
+      hint: tabsStore.tabs.indexOf(t) < 8 ? `${t.status} · Alt+${tabsStore.tabs.indexOf(t) + 1}` : t.status,
       run: () => (tabsStore.activeId = t.id),
     })),
     ...hostsStore.hosts.map((h) => ({
@@ -234,6 +235,13 @@
     if (e.key === ',' && (e.ctrlKey || e.metaKey) && !e.altKey) {
       e.preventDefault();
       settings.settingsOpen = true;
+      return;
+    }
+    const digit = altDigit(e);
+    if (digit !== null) {
+      e.preventDefault();
+      const i = tabIndexForDigit(digit, tabsStore.tabs.length);
+      if (i !== null) tabsStore.activeId = tabsStore.tabs[i].id;
       return;
     }
     const mod = e.ctrlKey || e.metaKey;

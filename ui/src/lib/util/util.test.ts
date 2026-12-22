@@ -175,6 +175,32 @@ describe('zoomStep', () => {
   });
 });
 
+import { altDigit, tabIndexForDigit } from './tabkey';
+
+describe('Alt+digit tab switching', () => {
+  const ev = (o: object) => ({ ctrlKey: false, altKey: true, metaKey: false, shiftKey: false, code: 'Digit1', ...o });
+  it('reads the digit from the physical key', () => {
+    expect(altDigit(ev({ code: 'Digit1' }))).toBe(1);
+    expect(altDigit(ev({ code: 'Digit9' }))).toBe(9);
+  });
+  it('ignores other chords', () => {
+    expect(altDigit(ev({ altKey: false }))).toBeNull();
+    expect(altDigit(ev({ ctrlKey: true }))).toBeNull();
+    expect(altDigit(ev({ shiftKey: true }))).toBeNull();
+    expect(altDigit(ev({ code: 'Digit0' }))).toBeNull();
+    expect(altDigit(ev({ code: 'KeyA' }))).toBeNull();
+  });
+  it('maps digits to tabs, with 9 and out-of-range going to the last tab', () => {
+    expect(tabIndexForDigit(1, 3)).toBe(0);
+    expect(tabIndexForDigit(2, 3)).toBe(1);
+    expect(tabIndexForDigit(3, 3)).toBe(2);
+    expect(tabIndexForDigit(5, 3)).toBe(2);
+    expect(tabIndexForDigit(9, 12)).toBe(11);
+    expect(tabIndexForDigit(1, 1)).toBe(0);
+    expect(tabIndexForDigit(4, 0)).toBeNull();
+  });
+});
+
 describe('clampScale', () => {
   it('keeps the interface scale in a usable range', () => {
     expect(clampScale(0.1)).toBe(0.8);

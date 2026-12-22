@@ -301,6 +301,63 @@ print(n)`;
   if (await s.exec("return !!document.querySelector('[role=alert]')"))
     throw new Error('an error was shown after creating a group');
 
+  log('tab switching: Alt+1..9 (focus in the terminal, so the shell must not receive the keys)');
+  const openViaPalette = async () => {
+    await s.exec('document.activeElement && document.activeElement.blur()');
+    await s.chord(['Control', 'Shift', 'P']);
+    await s.waitCss('div[aria-label="Command palette"]');
+    await s.type(await s.css('div[aria-label="Command palette"] input'), 'Test box');
+    await s.chord(['Enter']);
+    await s.waitText('h2', 'Password required');
+    await s.type(await s.css('div[role=dialog] input[type=password]'), 'skiff');
+    await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Connect"]'));
+    await s.waitFor(() => s.css('.xterm-helper-textarea'), 'xterm');
+  };
+  const tabCount = () => s.exec("return document.querySelectorAll('[role=tab]').length");
+  const activeTab = () =>
+    s.exec(
+      "return [...document.querySelectorAll('[role=tab]')].findIndex((t) => t.getAttribute('aria-selected') === 'true')",
+    );
+  await openViaPalette();
+  await openViaPalette();
+  await s.waitFor(async () => (await tabCount()) === 3, 'three tabs');
+  await new Promise((r) => setTimeout(r, 2500)); // shell prompt
+  const expectActive = async (want, what) => {
+    await s.waitFor(async () => (await activeTab()) === want, `${what} -> tab ${want + 1}`);
+  };
+  await expectActive(2, 'new tab is active');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '1']);
+  await expectActive(0, 'Alt+1');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '2']);
+  await expectActive(1, 'Alt+2');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '3']);
+  await expectActive(2, 'Alt+3');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '1']);
+  await expectActive(0, 'Alt+1 again');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '7']);
+  await expectActive(2, 'Alt+7 (past the last tab) goes to the last tab');
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '1']);
+  await s.exec('document.querySelector(".xterm-helper-textarea").focus()');
+  await s.chord(['Alt', '9']);
+  await expectActive(2, 'Alt+9 goes to the last tab');
+  // Nothing may have reached any shell: ESC+digit would show up as a stray "1"/"2"/"3" on the prompt line.
+  const stray = await s.exec(
+    "return [...document.querySelectorAll('.xterm-rows')].map((r) => r.textContent).join('|').match(/[$#] ?[0-9]/) !== null",
+  );
+  if (stray) throw new Error('Alt+digit reached the shell');
+  await shot('10e-tab-switching');
+  for (let i = 0; i < 2; i++) {
+    await s.chord(['Control', 'Shift', 'W']);
+    await s.waitFor(async () => (await tabCount()) === 2 - i, 'tab closed');
+  }
+  await s.waitFor(async () => (await activeTab()) === 0, 'back on the first tab');
+
   log('command palette -> settings');
   await s.exec('document.activeElement && document.activeElement.blur()');
   await s.chord(['Control', 'Shift', 'P']);

@@ -75,6 +75,7 @@ The package depends on `webkit2gtk4.1`, `gtk3`, `sqlite-libs` and `libsecret`, a
 | Command palette | `Ctrl+Shift+P` |
 | Toggle file browser (SFTP) | `Ctrl+Shift+F` |
 | Close tab / next tab | `Ctrl+Shift+W` / `Ctrl+Tab` |
+| Go to tab 1–8 / last tab | `Alt+1`…`Alt+8` / `Alt+9` (a number past the last tab also goes to the last) |
 | Toggle sidebar | `Ctrl+B` |
 | Settings | `Ctrl+,` |
 | Copy / paste in the terminal | `Ctrl+Shift+C` / `Ctrl+Shift+V` |
@@ -82,6 +83,9 @@ The package depends on `webkit2gtk4.1`, `gtk3`, `sqlite-libs` and `libsecret`, a
 
 Plain `Ctrl+K/T/W/B` only act when focus is outside the terminal, because they are shell keys
 (`Ctrl+W` deletes a word). The `Ctrl+Shift` variants work everywhere.
+
+`Alt+1`…`Alt+9` switch tabs even inside the terminal, so they are not sent to the shell. That shadows readline's
+`Alt+<digit>` digit-argument and the same keys in `tmux`/`weechat`/`irssi` on the remote end.
 
 Upload by dragging files or folders from your file manager onto the window, or use the **Upload** / **Folder**
 buttons in the file browser. Data is written to a `.skiff-part` temp file and renamed when complete.

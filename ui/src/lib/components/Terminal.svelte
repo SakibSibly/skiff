@@ -11,6 +11,7 @@
   import { schemeTheme } from '../theme/schemes';
   import { toFontStack } from '../theme/fonts';
   import { isZoomKey } from '../util/zoom';
+  import { altDigit } from '../util/tabkey';
   import { Highlighter } from '../terminal/highlighter';
   import {
     openSession,
@@ -238,6 +239,8 @@
     // App shortcuts (Ctrl+Shift+T/W/B/K/P/F, Ctrl+Tab) are handled by the window, not sent to the shell.
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== 'keydown') return true;
+      // Alt+1..9 switch tabs (handled by the window, not sent to the shell).
+      if (altDigit(ev) !== null) return false;
       if (ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey) {
         const k = ev.key.toUpperCase();
         if (k === 'C') {
