@@ -13,7 +13,7 @@ thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 keyring = "4.2.0"
 zeroize = { version = "1", features = ["derive"] }
-dirs = "6"
+dirs = "7"
 rusqlite = "0.43.0"
 rusqlite_migration = "2.9.0"
 serde = { version = "1", features = ["derive"] }
