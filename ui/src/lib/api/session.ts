@@ -66,5 +66,7 @@ export const secretSet = (hostId: string, secretKind: 'password' | 'passphrase',
   invoke('secret_set', { hostId, secretKind, value });
 export const secretDelete = (hostId: string, secretKind: 'password' | 'passphrase') =>
   invoke('secret_delete', { hostId, secretKind });
+export const secretGet = (hostId: string, secretKind: 'password' | 'passphrase') =>
+  invoke<string | null>('secret_get', { hostId, secretKind });
 export const secretExists = (hostId: string, secretKind: 'password' | 'passphrase') =>
   invoke<boolean>('secret_exists', { hostId, secretKind });

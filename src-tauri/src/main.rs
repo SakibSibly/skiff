@@ -26,6 +26,7 @@ fn main() {
             commands::secret_set,
             commands::secret_delete,
             commands::secret_exists,
+            commands::secret_get,
             commands::hosts_list,
             commands::host_get,
             commands::host_create,

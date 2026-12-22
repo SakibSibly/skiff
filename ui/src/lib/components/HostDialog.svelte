@@ -1,7 +1,7 @@
 <script lang="ts">
   import Modal from './Modal.svelte';
   import { createHost, updateHost, type Host, type HostInput, type Group, type AuthKind } from '../api/hosts';
-  import { secretSet, secretDelete, secretExists } from '../api/session';
+  import { secretSet, secretDelete, secretExists, secretGet } from '../api/session';
   import { onMount } from 'svelte';
 
   let {
@@ -33,6 +33,7 @@
   });
   let secret = $state(''); // password or key passphrase to store in the keyring
   let hasSecret = $state(false);
+  let showSecret = $state(true);
   let clearSecret = $state(false);
   let touched = $state(false);
   let saving = $state(false);
@@ -51,7 +52,10 @@
   const valid = $derived(!Object.values(errors).some(Boolean));
 
   onMount(async () => {
-    if (host) hasSecret = await secretExists(host.id, secretKind).catch(() => false);
+    if (host) {
+      hasSecret = await secretExists(host.id, secretKind).catch(() => false);
+      if (hasSecret) secret = (await secretGet(host.id, secretKind).catch(() => null)) ?? '';
+    }
   });
 
   async function save(e: Event) {
@@ -160,11 +164,14 @@
         {f.auth_method === 'password' ? 'Password' : 'Key passphrase'} (saved in the system keyring, optional)
         <input
           class="input"
-          type="password"
+          type={showSecret ? 'text' : 'password'}
           bind:value={secret}
           autocomplete="new-password"
           placeholder={hasSecret ? '•••••••• stored — type to replace' : 'Leave empty to be asked on connect'}
         />
+      </label>
+      <label class="flex items-center gap-2 text-fg">
+        <input type="checkbox" bind:checked={showSecret} /> Show {secretKind}
       </label>
       {#if hasSecret}
         <label class="flex items-center gap-2 text-fg">

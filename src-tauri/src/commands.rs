@@ -403,6 +403,15 @@ pub fn secret_exists(
     Ok(state.secrets.exists(&host_id, kind(&secret_kind)?)?)
 }
 
+#[tauri::command]
+pub fn secret_get(
+    state: State<'_, AppState>,
+    host_id: String,
+    secret_kind: String,
+) -> Result<Option<String>, AppError> {
+    Ok(state.secrets.get(&host_id, kind(&secret_kind)?)?)
+}
+
 // ---- hosts, groups, import, settings ----
 
 #[tauri::command]
