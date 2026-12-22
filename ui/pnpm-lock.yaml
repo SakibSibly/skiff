@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@lucide/svelte':
-        specifier: 1.85.0
-        version: 1.85.0(svelte@5.61.1(@typescript-eslint/types@8.76.0))
+        specifier: 1.94.0
+        version: 1.94.0(svelte@5.61.1(@typescript-eslint/types@8.76.0))
       '@tauri-apps/api':
         specifier: 2.13.0
         version: 2.13.0
@@ -348,8 +348,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@lucide/svelte@1.85.0':
-    resolution: {integrity: sha512-PgXHTZaQrr5rmcEkZ4mPGnpSipNa247JfpE1IUdzwVaulg03Sp+eH5CPwVzl6zbazVABSxkKAdUHdx4LsbWHHQ==}
+  '@lucide/svelte@1.94.0':
+    resolution: {integrity: sha512-mS8AiC38M0lZ25gve4k4Fyw9K5ATWZlcbTOSRoaXsxqXTcVH0Xkxek7Pdk84Kac3sl7FXQn1wK/ItvCFD4ufyg==}
     peerDependencies:
       svelte: ^5
 
@@ -1465,7 +1465,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lucide/svelte@1.85.0(svelte@5.61.1(@typescript-eslint/types@8.76.0))':
+  '@lucide/svelte@1.94.0(svelte@5.61.1(@typescript-eslint/types@8.76.0))':
     dependencies:
       svelte: 5.61.1(@typescript-eslint/types@8.76.0)
 
