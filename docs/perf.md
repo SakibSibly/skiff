@@ -4,7 +4,7 @@ Release build (`cargo build --release -p skiff --features tauri/custom-protocol`
 WebKitGTK 2.54.3, xterm.js 6.0.0 + WebGL addon (WebGL initialised OK), SSH to a local
 `linuxserver/openssh-server` container over loopback, password auth.
 
-| Test | Result | Budget (§9) |
+| Test | Result | Target |
 |------|--------|-------------|
 | `cat` 51 MB base64 text | 49.0 MiB in 1.66 s = **29.4 MiB/s**, max frame gap 59 ms | > 20 MB/s, no UI freeze: **PASS** |
 | `cat` 5M lines of `y` (10 MB, worst-case scrolling) | 9.5 MiB in 4.01 s = **2.4 MiB/s**, max frame gap 64 ms | UI never froze, but throughput is line-bound: **informational** |
@@ -24,7 +24,7 @@ WebKitGTK 2.54.3, xterm.js 6.0.0 + WebGL addon (WebGL initialised OK), SSH to a 
    Not yet tuned (scrollback 10k lines, WebGL texture atlas, dev tooling). To be re-checked in M4.
 4. The `yes`-style case is dominated by per-line scroll cost in xterm, not by IPC.
 
-## Decision requested
+## Outcome
 
 Throughput and responsiveness pass; RAM is over budget by ~100 MiB. Recommend continuing on the
 current stack and treating RAM as an M4 tuning item (see `docs/DECISIONS.md`).
@@ -57,7 +57,7 @@ Findings:
 
 Measured with `pnpm --dir ui exec node e2e/perf.mjs` against the local test sshd (PSS = proportional set size summed over the process tree).
 
-| Metric | Result | Budget (§9) |
+| Metric | Result | Target |
 |--------|--------|-------------|
 | Window mapped | ~0.1 s | |
 | First screen visible (webview) | ~0.21 s after page load, so ~0.3-0.4 s cold start | < 1.0 s: **PASS** |
@@ -70,6 +70,6 @@ Measured with `pnpm --dir ui exec node e2e/perf.mjs` against the local test sshd
 Tuning done:
 - Flow control retuned from 2 MiB / 16 KiB frames to **4 MiB in flight / 32 KiB frames**: typical `cat` throughput went from 14-27 MiB/s to 28-39 MiB/s (8 MiB/64 KiB gave 20-30).
 - `WEBKIT_DISABLE_COMPOSITING_MODE` and `WEBKIT_DISABLE_DMABUF_RENDERER` made no useful difference to memory or speed.
-- Disabling the WebGL renderer saves only ~23 MiB (305 to 282 MiB) and does not change throughput noticeably; WebGL stays (spec choice, smoother heavy output).
+- Disabling the WebGL renderer saves only ~23 MiB (305 to 282 MiB) and does not change throughput noticeably; WebGL stays (smoother heavy output).
 
-**The RAM budget is not met and is not reachable with WebKitGTK.** An empty WebKit page already costs roughly 150 MiB in the web process plus the shared WebKit/GTK libraries mapped into the app process. Options (your call, I have not changed the stack): (1) accept and relax the budget to ~350 MiB, (2) keep the stack but ship it as is and document the footprint, (3) a native toolkit with VTE/Qt would fit the budget but is a rewrite.
+**The RAM budget is not met and is not reachable with WebKitGTK.** An empty WebKit page already costs roughly 150 MiB in the web process plus the shared WebKit/GTK libraries mapped into the app process. Options (open for discussion; the stack has not changed): (1) accept and relax the budget to ~350 MiB, (2) keep the stack but ship it as is and document the footprint, (3) a native toolkit with VTE/Qt would fit the budget but is a rewrite.
