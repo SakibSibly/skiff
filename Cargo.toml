@@ -6,3 +6,5 @@ members = ["crates/skiff-core", "src-tauri"]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/SakibSibly/skiff"
+homepage = "https://github.com/SakibSibly/skiff"

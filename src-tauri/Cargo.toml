@@ -3,6 +3,8 @@ name = "skiff"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 description = "Modern SSH client with SFTP"
 
 [build-dependencies]

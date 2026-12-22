@@ -13,7 +13,7 @@ Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Fast, local-first SSH client with SFTP
 License:        GPL-3.0-or-later
-URL:            https://github.com/OWNER/skiff
+URL:            https://github.com/SakibSibly/skiff
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.zst
 Source2:        %{name}-%{version}-ui.tar.zst

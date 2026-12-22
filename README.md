@@ -1,12 +1,10 @@
 # Skiff
 
-[![Build RPM](https://github.com/OWNER/skiff/actions/workflows/build-rpm.yml/badge.svg)](https://github.com/OWNER/skiff/actions/workflows/build-rpm.yml)
-[![CI](https://github.com/OWNER/skiff/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/skiff/actions/workflows/ci.yml)
+[![Build RPM](https://github.com/SakibSibly/skiff/actions/workflows/build-rpm.yml/badge.svg)](https://github.com/SakibSibly/skiff/actions/workflows/build-rpm.yml)
+[![CI](https://github.com/SakibSibly/skiff/actions/workflows/ci.yml/badge.svg)](https://github.com/SakibSibly/skiff/actions/workflows/ci.yml)
 
 A fast, local-first SSH client for Linux with a polished UI, shipped as a **native RPM** for Fedora, RHEL,
 Rocky, Alma and openSUSE. No account, no telemetry: nothing leaves your machine except the connections you open.
-
-> `Skiff` is a working name. Replace `OWNER` in the badges above once the repository has a home.
 
 ![SFTP browser with transfer queue](docs/screenshots/sftp.png)
 
@@ -44,7 +42,7 @@ Rocky, Alma and openSUSE. No account, no telemetry: nothing leaves your machine 
 ### From a release (permanent)
 
 Download `Skiff-<version>-1.x86_64.rpm` and `SHA256SUMS` from the
-[Releases](https://github.com/OWNER/skiff/releases) page, then:
+[Releases](https://github.com/SakibSibly/skiff/releases) page, then:
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
