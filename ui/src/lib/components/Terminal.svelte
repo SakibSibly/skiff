@@ -209,7 +209,13 @@
     term.loadAddon(new WebLinksAddon());
     term.open(el);
     try {
-      term.loadAddon(new WebglAddon());
+      // The WebGL renderer looks hazy at fractional device-pixel ratios (UI zoom / HiDPI scaling);
+      // the DOM renderer uses native text rendering and stays sharp there.
+      if (Number.isInteger(window.devicePixelRatio)) {
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => gl.dispose());
+        term.loadAddon(gl);
+      }
     } catch {
       /* falls back to the DOM renderer */
     }
