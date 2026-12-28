@@ -18,6 +18,11 @@ export const createGroup = (name: string, parentId?: string) => invoke<Group>('g
 export const renameGroup = (id: string, name: string) => invoke<void>('group_rename', { id, name });
 export const deleteGroup = (id: string) => invoke<void>('group_delete', { id });
 
+export const moveGroup = (id: string, parentId: string | null, sortOrder = 0) =>
+  invoke<void>('group_move', { id, parentId, sortOrder });
+export const setHostsGroup = (ids: string[], groupId: string | null) =>
+  invoke<void>('hosts_set_group', { ids, groupId });
+
 export const importSshConfig = (path?: string) => invoke<ImportReport>('ssh_config_import', { path });
 
 export const getSettings = () => invoke<Record<string, unknown>>('settings_get');

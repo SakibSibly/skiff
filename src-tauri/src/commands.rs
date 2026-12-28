@@ -441,6 +441,16 @@ pub fn host_update(
     Ok(state.store.update(&id, &input)?)
 }
 
+/// Move hosts into a group, or out of all groups when `group_id` is empty.
+#[tauri::command]
+pub fn hosts_set_group(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    group_id: Option<String>,
+) -> Result<(), AppError> {
+    Ok(state.store.set_group(&ids, group_id.as_deref())?)
+}
+
 /// Deletes the host and its keyring entries.
 #[tauri::command]
 pub fn host_delete(state: State<'_, AppState>, id: String) -> Result<(), AppError> {

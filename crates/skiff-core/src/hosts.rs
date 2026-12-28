@@ -369,6 +369,23 @@ impl HostStore {
     }
 
     /// Copy of a host (without keyring secrets) labelled "<label> (copy)".
+    /// Move hosts into a group (or out of all groups with `None`) in one transaction.
+    /// Unknown host ids are ignored; an unknown group is rejected.
+    pub fn set_group(&self, ids: &[String], group_id: Option<&str>) -> Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let gid = group_id.map(String::from);
+        Self::check_group(&conn, &gid)?;
+        let tx = conn.transaction().map_err(db)?;
+        for id in ids {
+            tx.execute(
+                "UPDATE hosts SET group_id=?2, updated_at=?3 WHERE id=?1",
+                params![id, gid, now()],
+            )
+            .map_err(db)?;
+        }
+        tx.commit().map_err(db)
+    }
+
     pub fn duplicate(&self, id: &str) -> Result<Host> {
         let h = self.get(id)?;
         self.create(&HostInput {
@@ -693,6 +710,33 @@ mod tests {
         assert_eq!(s.get(&h.id).unwrap().group_id, None);
         s.group_rename(&g1.id, "Production").unwrap();
         assert_eq!(s.groups().unwrap()[0].name, "Production");
+    }
+
+    #[test]
+    fn set_group_moves_many_hosts() {
+        let s = HostStore::open_in_memory().unwrap();
+        let g = s.group_create("Prod", None).unwrap();
+        let a = s.create(&input("a")).unwrap();
+        let b = s.create(&input("b")).unwrap();
+        s.set_group(&[a.id.clone(), b.id.clone(), "gone".into()], Some(&g.id))
+            .unwrap();
+        assert_eq!(
+            s.get(&a.id).unwrap().group_id.as_deref(),
+            Some(g.id.as_str())
+        );
+        assert_eq!(
+            s.get(&b.id).unwrap().group_id.as_deref(),
+            Some(g.id.as_str())
+        );
+        assert!(s
+            .set_group(std::slice::from_ref(&a.id), Some("nope"))
+            .is_err());
+        s.set_group(std::slice::from_ref(&a.id), None).unwrap();
+        assert_eq!(s.get(&a.id).unwrap().group_id, None);
+        assert_eq!(
+            s.get(&b.id).unwrap().group_id.as_deref(),
+            Some(g.id.as_str())
+        );
     }
 
     #[test]

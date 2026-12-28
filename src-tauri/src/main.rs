@@ -38,6 +38,7 @@ fn main() {
             commands::group_rename,
             commands::group_delete,
             commands::group_move,
+            commands::hosts_set_group,
             commands::ssh_config_import,
             commands::settings_get,
             commands::settings_set,
