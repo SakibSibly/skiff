@@ -3,6 +3,7 @@
   import { createHost, updateHost, type Host, type HostInput, type Group, type AuthKind } from '../api/hosts';
   import { secretSet, secretDelete, secretExists, secretGet } from '../api/session';
   import { onMount } from 'svelte';
+  import { OS_LIST } from '../theme/os-icons';
 
   let {
     host = null,
@@ -29,6 +30,7 @@
     group_id: host?.group_id ?? defaults.group_id ?? '',
     tags: (host?.tags ?? defaults.tags ?? []).join(', '),
     color: host?.color ?? '',
+    os: host?.os ?? defaults.os ?? '',
     notes: host?.notes ?? '',
   });
   let secret = $state(''); // password or key passphrase to store in the keyring
@@ -75,6 +77,7 @@
       proxy_jump: host?.proxy_jump ?? null,
       notes: f.notes || null,
       color: f.color || null,
+      os: f.os || null,
       tags: f.tags
         .split(',')
         .map((t) => t.trim())
@@ -144,6 +147,13 @@
         <select class="input" bind:value={f.group_id}>
           <option value="">No group</option>
           {#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+        </select>
+      </label>
+      <label class="label">
+        Operating system (icon)
+        <select class="input" bind:value={f.os}>
+          <option value="">Auto-detect on connect</option>
+          {#each OS_LIST as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
         </select>
       </label>
     </div>

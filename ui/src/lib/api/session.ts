@@ -68,5 +68,8 @@ export const secretDelete = (hostId: string, secretKind: 'password' | 'passphras
   invoke('secret_delete', { hostId, secretKind });
 export const secretGet = (hostId: string, secretKind: 'password' | 'passphrase') =>
   invoke<string | null>('secret_get', { hostId, secretKind });
+/** Detect (and remember) the remote OS of a live session; resolves to its id, or null if unknown. */
+export const sessionDetectOs = (id: string, hostId: string) =>
+  invoke<string | null>('session_detect_os', { id, hostId });
 export const secretExists = (hostId: string, secretKind: 'password' | 'passphrase') =>
   invoke<boolean>('secret_exists', { hostId, secretKind });

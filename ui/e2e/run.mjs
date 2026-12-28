@@ -303,6 +303,13 @@ print(n)`;
   if (await s.exec("return !!document.querySelector('[role=alert]')"))
     throw new Error('an error was shown after creating a group');
 
+  log('OS detection: the connected host gets its distribution icon');
+  await s.waitFor(
+    () => s.exec(`return !!document.querySelector('[role=button] use[href="#os-alpine"]')`),
+    'alpine icon on the host card (detected from /etc/os-release)',
+  );
+  await shot('10g-hosts-with-os-icon');
+
   log('drag a host onto a group card, then back out through the breadcrumb');
   // WebKitWebDriver's synthesized mouse presses are unreliable (they are sometimes dropped), so the drag is
   // driven with the same pointer events the browser would send; hit-testing still uses the real layout.

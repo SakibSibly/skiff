@@ -19,6 +19,7 @@
     resizeSession,
     closeSession,
     ackSession,
+    sessionDetectOs,
     hostkeyRespond,
     kbdRespond,
     type UiEvent,
@@ -125,7 +126,18 @@
       );
       tabsStore.setStatus(tab.id, 'connected');
       tabsStore.setSession(tab.id, sid);
-      if (current.host_id) hostsStore.load(); // refresh last-connected time
+      if (current.host_id) {
+        const hid = current.host_id;
+        // Refresh the last-connected time, then learn the OS once for the host icon (a no-op if already known).
+        hostsStore.load().then(() => {
+          if (sid && !hostsStore.byId(hid)?.os)
+            sessionDetectOs(sid, hid)
+              .then((os) => {
+                if (os) hostsStore.load();
+              })
+              .catch(() => {});
+        });
+      }
       if (active) term.focus();
     } catch (e) {
       const err = e as AppError;
