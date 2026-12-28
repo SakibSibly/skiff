@@ -35,6 +35,12 @@ class TabsStore {
   activeId = $state<string | null>(null);
 
   active = $derived(this.tabs.find((t) => t.id === this.activeId) ?? null);
+  /** The pinned Hosts tab is shown whenever no session tab is active. */
+  homeActive = $derived(this.activeId === null);
+
+  showHome() {
+    this.activeId = null;
+  }
 
   open(title: string, params: SessionParams) {
     const tab: Tab = { id: crypto.randomUUID(), title, params, status: 'connecting', sessionId: null, sftpOpen: false };
@@ -71,9 +77,11 @@ class TabsStore {
   }
 
   cycle(delta: 1 | -1) {
-    if (this.tabs.length < 2) return;
-    const i = this.tabs.findIndex((t) => t.id === this.activeId);
-    this.activeId = this.tabs[(i + delta + this.tabs.length) % this.tabs.length].id;
+    // The Hosts tab is position 0, followed by the session tabs.
+    const ids = [null, ...this.tabs.map((t) => t.id)];
+    if (ids.length < 2) return;
+    const i = ids.indexOf(this.activeId);
+    this.activeId = ids[(i + delta + ids.length) % ids.length];
   }
 }
 

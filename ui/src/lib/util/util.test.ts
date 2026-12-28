@@ -176,6 +176,7 @@ describe('zoomStep', () => {
 });
 
 import { altDigit, tabIndexForDigit } from './tabkey';
+import { canMoveGroup, descendantIds, groupPath } from './groups';
 
 describe('Alt+digit tab switching', () => {
   const ev = (o: object) => ({ ctrlKey: false, altKey: true, metaKey: false, shiftKey: false, code: 'Digit1', ...o });
@@ -187,7 +188,7 @@ describe('Alt+digit tab switching', () => {
     expect(altDigit(ev({ altKey: false }))).toBeNull();
     expect(altDigit(ev({ ctrlKey: true }))).toBeNull();
     expect(altDigit(ev({ shiftKey: true }))).toBeNull();
-    expect(altDigit(ev({ code: 'Digit0' }))).toBeNull();
+    expect(altDigit(ev({ code: 'Digit0' }))).toBe(0);
     expect(altDigit(ev({ code: 'KeyA' }))).toBeNull();
   });
   it('maps digits to tabs, with 9 and out-of-range going to the last tab', () => {
@@ -198,6 +199,31 @@ describe('Alt+digit tab switching', () => {
     expect(tabIndexForDigit(9, 12)).toBe(11);
     expect(tabIndexForDigit(1, 1)).toBe(0);
     expect(tabIndexForDigit(4, 0)).toBeNull();
+  });
+});
+
+describe('group tree helpers', () => {
+  const g = (id: string, parent_id: string | null) => ({ id, parent_id });
+  const tree = [g('a', null), g('b', 'a'), g('c', 'b'), g('d', null)];
+  it('finds all descendants', () => {
+    expect([...descendantIds(tree, 'a')].sort()).toEqual(['b', 'c']);
+    expect(descendantIds(tree, 'd').size).toBe(0);
+  });
+  it('refuses moves that create a cycle or change nothing', () => {
+    expect(canMoveGroup(tree, 'a', 'c')).toBe(false);
+    expect(canMoveGroup(tree, 'a', 'a')).toBe(false);
+    expect(canMoveGroup(tree, 'b', 'a')).toBe(false);
+    expect(canMoveGroup(tree, 'a', null)).toBe(false);
+  });
+  it('allows valid moves', () => {
+    expect(canMoveGroup(tree, 'c', null)).toBe(true);
+    expect(canMoveGroup(tree, 'c', 'd')).toBe(true);
+    expect(canMoveGroup(tree, 'd', 'c')).toBe(true);
+    expect(canMoveGroup(tree, 'nope', null)).toBe(false);
+  });
+  it('builds the breadcrumb path', () => {
+    expect(groupPath(tree, 'c').map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(groupPath(tree, null)).toEqual([]);
   });
 });
 

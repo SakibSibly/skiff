@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Sidebar from './lib/components/Sidebar.svelte';
+  import HostsPage from './lib/components/HostsPage.svelte';
   import TabBar from './lib/components/TabBar.svelte';
   import Terminal from './lib/components/Terminal.svelte';
   import SftpPanel from './lib/components/SftpPanel.svelte';
@@ -8,7 +8,6 @@
   import { getUploadTarget } from './lib/sftp/registry';
   import { zoomStep } from './lib/util/zoom';
   import { altDigit, tabIndexForDigit } from './lib/util/tabkey';
-  import Welcome from './lib/components/Welcome.svelte';
   import HostDialog from './lib/components/HostDialog.svelte';
   import ConfirmDialog from './lib/components/ConfirmDialog.svelte';
   import PromptDialog from './lib/components/PromptDialog.svelte';
@@ -29,7 +28,7 @@
   } from './lib/api/hosts';
 
   let searchEl = $state<HTMLInputElement>();
-  let hostDialog = $state<{ host: Host | null } | null>(null);
+  let hostDialog = $state<{ host: Host | null; group?: string | null } | null>(null);
   let confirm = $state<{ title: string; message: string; label: string; run: () => Promise<void> } | null>(null);
   let groupDialog = $state<{ title: string; initial: string; run: (name: string) => Promise<void> } | null>(null);
   let importOpen = $state(false);
@@ -193,7 +192,7 @@
         flash('Interface size 100%');
       },
     },
-    { id: 'sidebar', label: 'Toggle sidebar', hint: 'Ctrl+B', run: () => settings.toggleSidebar() },
+    { id: 'hosts', label: 'Go to Hosts', hint: 'Alt+0', run: () => tabsStore.showHome() },
     { id: 'import', label: 'Import hosts from ~/.ssh/config', run: () => (importOpen = true) },
     ...(tabsStore.active
       ? [
@@ -238,6 +237,11 @@
       return;
     }
     const digit = altDigit(e);
+    if (digit === 0) {
+      e.preventDefault();
+      tabsStore.showHome();
+      return;
+    }
     if (digit !== null) {
       e.preventDefault();
       const i = tabIndexForDigit(digit, tabsStore.tabs.length);
@@ -256,7 +260,7 @@
       tabsStore.cycle(e.shiftKey ? -1 : 1);
     } else if (k === 'k' && (plain || e.shiftKey)) {
       e.preventDefault();
-      if (!settings.sidebarOpen) settings.toggleSidebar();
+      tabsStore.showHome();
       setTimeout(() => searchEl?.focus(), 0);
     } else if (k === 't' && (plain || e.shiftKey)) {
       e.preventDefault();
@@ -274,9 +278,6 @@
         e.preventDefault();
         tabsStore.toggleSftp();
       }
-    } else if (k === 'b' && (plain || e.shiftKey)) {
-      e.preventDefault();
-      settings.toggleSidebar();
     }
   }
 </script>
@@ -284,38 +285,6 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-full">
-  {#if settings.sidebarOpen}
-    <Sidebar
-      bind:searchEl
-      onconnect={connectHost}
-      onquick={connectQuick}
-      onadd={() => (hostDialog = { host: null })}
-      onedit={(h) => (hostDialog = { host: h })}
-      onduplicate={dup}
-      ondelete={askDeleteHost}
-      onaddgroup={(parent) =>
-        (groupDialog = {
-          title: parent ? `New subgroup in ${parent.name}` : 'New group',
-          initial: '',
-          run: async (n) => {
-            await createGroup(n, parent?.id);
-            await hostsStore.load();
-          },
-        })}
-      onrenamegroup={(g) =>
-        (groupDialog = {
-          title: 'Rename group',
-          initial: g.name,
-          run: async (n) => {
-            await renameGroup(g.id, n);
-            await hostsStore.load();
-          },
-        })}
-      ondeletegroup={askDeleteGroup}
-      onimport={() => (importOpen = true)}
-    />
-  {/if}
-
   <main class="flex min-w-0 flex-1 flex-col">
     <TabBar />
     <div class="relative min-h-0 flex-1 bg-bg">
@@ -332,13 +301,38 @@
           {#if t.sftpOpen}<SftpPanel tab={t} />{/if}
         </div>
       {/each}
-      {#if !tabsStore.tabs.length}
-        <Welcome
-          hasHosts={hostsStore.hosts.length > 0}
-          onadd={() => (hostDialog = { host: null })}
+      <div class="absolute inset-0" class:hidden={!tabsStore.homeActive}>
+        <HostsPage
+          bind:searchEl
+          onconnect={connectHost}
+          onquick={connectQuick}
+          onadd={(group) => (hostDialog = { host: null, group })}
+          onedit={(h) => (hostDialog = { host: h })}
+          onduplicate={dup}
+          ondelete={askDeleteHost}
+          onerror={fail}
+          onaddgroup={(parent) =>
+            (groupDialog = {
+              title: parent ? `New subgroup in ${parent.name}` : 'New group',
+              initial: '',
+              run: async (n) => {
+                await createGroup(n, parent?.id);
+                await hostsStore.load();
+              },
+            })}
+          onrenamegroup={(g) =>
+            (groupDialog = {
+              title: 'Rename group',
+              initial: g.name,
+              run: async (n) => {
+                await renameGroup(g.id, n);
+                await hostsStore.load();
+              },
+            })}
+          ondeletegroup={askDeleteGroup}
           onimport={() => (importOpen = true)}
         />
-      {/if}
+      </div>
     </div>
     <footer class="flex h-6 items-center gap-3 border-t border-line bg-surface px-3 text-[13px] text-muted">
       {#if tabsStore.active}
@@ -356,6 +350,7 @@
   <HostDialog
     host={hostDialog.host}
     groups={hostsStore.groups}
+    defaults={hostDialog.group ? { group_id: hostDialog.group } : {}}
     onsaved={async () => {
       hostDialog = null;
       await hostsStore.load();

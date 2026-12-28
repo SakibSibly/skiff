@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { X, PanelLeft, Sun, Moon, MonitorCog, FolderTree, Settings } from '@lucide/svelte';
+  import { X, LayoutGrid, Sun, Moon, MonitorCog, FolderTree, Settings } from '@lucide/svelte';
   import { tabsStore } from '../stores/tabs.svelte';
   import { settings } from '../stores/settings.svelte';
 
@@ -31,14 +31,20 @@
 </script>
 
 <div class="flex h-10 items-stretch border-b border-line bg-surface" role="tablist" aria-label="Sessions">
-  <button
-    class="icon-btn m-1.5"
-    title="Toggle sidebar (Ctrl+B)"
-    aria-label="Toggle sidebar"
-    onclick={() => settings.toggleSidebar()}
+  <div
+    class="tab home mt-1.5 ml-1.5"
+    class:active={tabsStore.homeActive}
+    data-home
+    role="tab"
+    tabindex="0"
+    aria-selected={tabsStore.homeActive}
+    title="Hosts (Alt+0)"
+    onclick={() => tabsStore.showHome()}
+    onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && tabsStore.showHome()}
   >
-    <PanelLeft size={16} />
-  </button>
+    <LayoutGrid size={15} />
+    <span>Hosts</span>
+  </div>
   <div class="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto pt-1.5" bind:this={strip}>
     {#each tabsStore.tabs as t, i (t.id)}
       <div
@@ -117,6 +123,11 @@
     transition:
       background var(--dur) ease-out,
       color var(--dur) ease-out;
+  }
+  .tab.home {
+    min-width: 0;
+    padding: 0 14px 0 12px;
+    flex: none;
   }
   .tab:hover {
     background: var(--surface-2);

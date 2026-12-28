@@ -55,7 +55,6 @@ export function sanitizeTerminal(raw: unknown): TerminalPrefs {
 
 class SettingsStore {
   theme = $state<ThemePref>('system');
-  sidebarOpen = $state(true);
   systemDark = $state(true);
   sftpHeight = $state(320);
   terminal = $state<TerminalPrefs>({ ...DEFAULT_TERMINAL });
@@ -79,7 +78,6 @@ class SettingsStore {
     try {
       const s = await getSettings();
       if (s.theme === 'light' || s.theme === 'dark' || s.theme === 'system') this.theme = s.theme;
-      if (typeof s.sidebar_open === 'boolean') this.sidebarOpen = s.sidebar_open;
       if (typeof s.sftp_height === 'number') this.sftpHeight = s.sftp_height;
       this.terminal = sanitizeTerminal(s.terminal);
       if (typeof s.ui_scale === 'number') this.uiScale = clampScale(s.ui_scale);
@@ -121,10 +119,6 @@ class SettingsStore {
   setSftpHeight(h: number, persist: boolean) {
     this.sftpHeight = Math.round(h);
     if (persist) setSettings({ sftp_height: this.sftpHeight }).catch(() => {});
-  }
-  toggleSidebar() {
-    this.sidebarOpen = !this.sidebarOpen;
-    setSettings({ sidebar_open: this.sidebarOpen }).catch(() => {});
   }
 }
 
