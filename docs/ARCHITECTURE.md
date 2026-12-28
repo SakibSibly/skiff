@@ -49,6 +49,7 @@ Skiff is a Tauri 2 desktop app: a Rust backend and a Svelte frontend in the syst
 ## Frontend layout
 
 - `App.svelte`: window-level shortcuts, command palette actions, layout.
+- `components/HostsPage.svelte`: the pinned Hosts tab (card grid, breadcrumbs, drag-and-drop moves, selection).
 - `stores/*.svelte.ts`: Svelte 5 rune state for hosts, tabs and persisted settings.
 - `components/Terminal.svelte`: xterm.js setup, keyboard handling, renderer choice. Every open tab keeps its terminal
   mounted (hidden) so scrollback survives tab switches.

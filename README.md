@@ -10,7 +10,9 @@ Rocky, Alma and openSUSE. No account, no telemetry: nothing leaves your machine 
 
 ## Features
 
-- **Hosts**: groups (nested), tags, fuzzy search (`Ctrl+K`), quick connect (`user@host[:port]` + Enter),
+- **Hosts**: a dedicated, always-first **Hosts** tab with a card grid (no sidebar), nested groups you fill by
+  **drag and drop** (drag one or several selected hosts onto a group card or a breadcrumb; drag groups into groups),
+  tags, fuzzy search (`Ctrl+K`), quick connect (`user@host[:port]` + Enter),
   duplicate/edit/delete, one-way import from `~/.ssh/config`.
 - **Terminal**: xterm.js with the WebGL renderer, 256-colour/truecolour, 10,000-line scrollback, clickable URLs,
   `Ctrl+Shift+C` / `Ctrl+Shift+V`, resize propagation, reconnect.
@@ -73,13 +75,13 @@ The package depends on `webkit2gtk4.1`, `gtk3`, `sqlite-libs` and `libsecret`, a
 | Command palette | `Ctrl+Shift+P` |
 | Toggle file browser (SFTP) | `Ctrl+Shift+F` |
 | Close tab / next tab | `Ctrl+Shift+W` / `Ctrl+Tab` |
-| Go to tab 1–8 / last tab | `Alt+1`…`Alt+8` / `Alt+9` (a number past the last tab also goes to the last) |
-| Toggle sidebar | `Ctrl+B` |
+| Go to session tab 1–8 / last tab | `Alt+1`…`Alt+8` / `Alt+9` (a number past the last tab also goes to the last) |
+| Go to the Hosts tab | `Alt+0` (also `Ctrl+K`, which focuses the search) |
 | Settings | `Ctrl+,` |
 | Copy / paste in the terminal | `Ctrl+Shift+C` / `Ctrl+Shift+V` |
 | Terminal font bigger / smaller / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` (or `Ctrl` + mouse wheel) |
 
-Plain `Ctrl+K/T/W/B` only act when focus is outside the terminal, because they are shell keys
+Plain `Ctrl+K/T/W` only act when focus is outside the terminal, because they are shell keys
 (`Ctrl+W` deletes a word). The `Ctrl+Shift` variants work everywhere.
 
 `Alt+1`…`Alt+9` switch tabs even inside the terminal, so they are not sent to the shell. That shadows readline's
