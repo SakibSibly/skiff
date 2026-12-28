@@ -536,6 +536,7 @@
     gap: 8px;
   }
   .card {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -596,13 +597,23 @@
     color: var(--muted);
     border: 1px solid var(--line);
   }
+  /* Hover tools are overlaid, never part of the layout: showing them must not change the card's size
+     (that made the text re-wrap, resized every card in the row and flickered). */
   .actions {
-    display: none;
-    flex: none;
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    padding-left: 14px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--surface-2) 14px);
+    border-radius: var(--radius-sm);
   }
   .group:hover .actions,
   .group:focus-within .actions {
-    display: flex;
+    opacity: 1;
+    pointer-events: auto;
   }
   .crumb {
     display: inline-flex;
