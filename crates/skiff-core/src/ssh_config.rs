@@ -187,6 +187,7 @@ pub fn import_text(store: &HostStore, text: &str) -> Result<ImportReport> {
             proxy_jump: h.proxy_jump,
             notes: Some("Imported from ~/.ssh/config".into()),
             color: None,
+            os: None,
             tags: vec![],
         };
         match store.create(&input) {

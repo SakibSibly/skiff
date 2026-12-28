@@ -12,7 +12,10 @@ use uuid::Uuid;
 
 use crate::error::{CoreError, Result};
 
-const MIGRATIONS: &[M<'static>] = &[M::up(include_str!("../migrations/001_init.sql"))];
+const MIGRATIONS: &[M<'static>] = &[
+    M::up(include_str!("../migrations/001_init.sql")),
+    M::up(include_str!("../migrations/002_host_os.sql")),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -54,6 +57,8 @@ pub struct Host {
     pub proxy_jump: Option<String>,
     pub notes: Option<String>,
     pub color: Option<String>,
+    /// Operating system id (e.g. `ubuntu`), set by the user or detected after connecting.
+    pub os: Option<String>,
     pub tags: Vec<String>,
     #[ts(type = "number | null")]
     pub last_connected_at: Option<i64>,
@@ -81,6 +86,8 @@ pub struct HostInput {
     pub notes: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub os: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
 }
@@ -159,6 +166,9 @@ pub fn validate(input: &HostInput) -> Result<HostInput> {
         proxy_jump: clean(&input.proxy_jump),
         notes: clean(&input.notes),
         color: clean(&input.color),
+        os: clean(&input.os)
+            .map(|o| o.to_lowercase())
+            .filter(|o| o.len() <= 32 && o.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')),
         tags,
     })
 }
@@ -168,7 +178,7 @@ pub struct HostStore {
 }
 
 const HOST_COLS: &str = "id,label,hostname,port,username,auth_method,identity_file,group_id,\
-proxy_jump,notes,color,last_connected_at,created_at,updated_at";
+proxy_jump,notes,color,last_connected_at,created_at,updated_at,os";
 
 fn row_to_host(r: &Row<'_>) -> rusqlite::Result<Host> {
     Ok(Host {
@@ -187,6 +197,7 @@ fn row_to_host(r: &Row<'_>) -> rusqlite::Result<Host> {
         last_connected_at: r.get(11)?,
         created_at: r.get(12)?,
         updated_at: r.get(13)?,
+        os: r.get(14)?,
     })
 }
 
@@ -306,10 +317,10 @@ impl HostStore {
         let tx = conn.transaction().map_err(db)?;
         tx.execute(
             "INSERT INTO hosts (id,label,hostname,port,username,auth_method,identity_file,group_id,\
-             proxy_jump,notes,color,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12)",
+             proxy_jump,notes,color,os,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?13,?12,?12)",
             params![
                 id, i.label, i.hostname, i.port, i.username, i.auth_method.as_str(),
-                i.identity_file, i.group_id, i.proxy_jump, i.notes, i.color, t
+                i.identity_file, i.group_id, i.proxy_jump, i.notes, i.color, t, i.os
             ],
         )
         .map_err(db)?;
@@ -332,10 +343,10 @@ impl HostStore {
         let n = tx
             .execute(
                 "UPDATE hosts SET label=?2,hostname=?3,port=?4,username=?5,auth_method=?6,\
-                 identity_file=?7,group_id=?8,proxy_jump=?9,notes=?10,color=?11,updated_at=?12 WHERE id=?1",
+                 identity_file=?7,group_id=?8,proxy_jump=?9,notes=?10,color=?11,os=?13,updated_at=?12 WHERE id=?1",
                 params![
                     id, i.label, i.hostname, i.port, i.username, i.auth_method.as_str(),
-                    i.identity_file, i.group_id, i.proxy_jump, i.notes, i.color, now()
+                    i.identity_file, i.group_id, i.proxy_jump, i.notes, i.color, now(), i.os
                 ],
             )
             .map_err(db)?;
@@ -399,8 +410,19 @@ impl HostStore {
             proxy_jump: h.proxy_jump,
             notes: h.notes,
             color: h.color,
+            os: h.os,
             tags: h.tags,
         })
+    }
+
+    /// Set (or clear, with `None`) the detected operating system of a host. Unknown ids are ignored.
+    pub fn set_os(&self, id: &str, os: Option<&str>) -> Result<()> {
+        self.conn
+            .lock()
+            .unwrap()
+            .execute("UPDATE hosts SET os=?2 WHERE id=?1", params![id, os])
+            .map_err(db)?;
+        Ok(())
     }
 
     /// Record a successful connection. Silently ignores unknown ids (quick connect).
@@ -600,6 +622,7 @@ mod tests {
             proxy_jump: None,
             notes: None,
             color: None,
+            os: None,
             tags: vec!["Prod".into(), "web".into(), "prod".into()],
         }
     }
@@ -737,6 +760,22 @@ mod tests {
             s.get(&b.id).unwrap().group_id.as_deref(),
             Some(g.id.as_str())
         );
+    }
+
+    #[test]
+    fn os_is_stored_normalised_and_settable() {
+        let s = HostStore::open_in_memory().unwrap();
+        let mut i = input("o");
+        i.os = Some(" Ubuntu ".into());
+        let h = s.create(&i).unwrap();
+        assert_eq!(h.os.as_deref(), Some("ubuntu"));
+        i.os = Some("not valid!".into());
+        assert_eq!(s.update(&h.id, &i).unwrap().os, None);
+        s.set_os(&h.id, Some("debian")).unwrap();
+        assert_eq!(s.get(&h.id).unwrap().os.as_deref(), Some("debian"));
+        assert_eq!(s.duplicate(&h.id).unwrap().os.as_deref(), Some("debian"));
+        s.set_os(&h.id, None).unwrap();
+        assert_eq!(s.get(&h.id).unwrap().os, None);
     }
 
     #[test]

@@ -39,6 +39,7 @@ fn main() {
             commands::group_delete,
             commands::group_move,
             commands::hosts_set_group,
+            commands::session_detect_os,
             commands::ssh_config_import,
             commands::settings_get,
             commands::settings_set,

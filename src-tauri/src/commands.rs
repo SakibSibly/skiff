@@ -451,6 +451,29 @@ pub fn hosts_set_group(
     Ok(state.store.set_group(&ids, group_id.as_deref())?)
 }
 
+/// Detect the remote OS of a live session and remember it on the saved host. Returns the OS id, if known.
+/// Does nothing (returns the stored value) when the host already has one, so a user's choice is never overwritten.
+#[tauri::command]
+pub async fn session_detect_os(
+    state: State<'_, AppState>,
+    id: String,
+    host_id: String,
+) -> Result<Option<String>, AppError> {
+    if let Ok(h) = state.store.get(&host_id) {
+        if h.os.is_some() {
+            return Ok(h.os);
+        }
+    } else {
+        return Ok(None);
+    }
+    let handle = get(&state, &id)?;
+    let os = handle.detect_os().await;
+    if let Some(os) = &os {
+        state.store.set_os(&host_id, Some(os))?;
+    }
+    Ok(os)
+}
+
 /// Deletes the host and its keyring entries.
 #[tauri::command]
 pub fn host_delete(state: State<'_, AppState>, id: String) -> Result<(), AppError> {

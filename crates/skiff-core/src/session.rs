@@ -160,6 +160,33 @@ impl SessionHandle {
         let _ = self.tx.send(Cmd::Close);
     }
 
+    /// Best-effort operating system detection over a short-lived exec channel (`/etc/os-release`, `uname -s`).
+    /// Returns an id from [`parse_os`]; any failure, an exec-disabled server or a slow reply gives `None`.
+    pub async fn detect_os(&self) -> Option<String> {
+        let probe = async {
+            let mut ch = self.ssh.channel_open_session().await.ok()?;
+            ch.exec(
+                true,
+                "cat /etc/os-release 2>/dev/null; echo; uname -s 2>/dev/null",
+            )
+            .await
+            .ok()?;
+            let mut out = Vec::new();
+            while let Some(msg) = ch.wait().await {
+                match msg {
+                    ChannelMsg::Data { data } if out.len() < 8192 => out.extend_from_slice(&data),
+                    ChannelMsg::Eof | ChannelMsg::Close => break,
+                    _ => {}
+                }
+            }
+            Some(String::from_utf8_lossy(&out).into_owned())
+        };
+        let text = tokio::time::timeout(Duration::from_secs(4), probe)
+            .await
+            .ok()??;
+        parse_os(&text)
+    }
+
     /// Open an SFTP subsystem on a new channel of this connection.
     pub async fn open_sftp(&self) -> Result<russh_sftp::client::SftpSession> {
         let channel = self.ssh.channel_open_session().await?;
@@ -524,9 +551,92 @@ pub async fn open(
     Ok(SessionHandle { id, tx, ssh })
 }
 
+/// Map `os-release` / `uname -s` output to an OS id used by the UI icons
+/// (`ubuntu`, `debian`, `centos`, `fedora`, `rhel`, `rocky`, `alma`, `arch`, `opensuse`, `alpine`, `mint`,
+/// `freebsd`, `macos`, or the generic `linux`). `None` when nothing recognisable was printed.
+pub fn parse_os(text: &str) -> Option<String> {
+    let field = |key: &str| -> Option<String> {
+        text.lines().find_map(|l| {
+            let v = l.strip_prefix(key)?.strip_prefix('=')?;
+            Some(v.trim().trim_matches('"').trim_matches('\'').to_lowercase())
+        })
+    };
+    let from_id = |id: &str| -> Option<&'static str> {
+        Some(match id {
+            "ubuntu" => "ubuntu",
+            "debian" | "raspbian" => "debian",
+            "centos" => "centos",
+            "fedora" => "fedora",
+            "rhel" | "ol" | "amzn" => "rhel",
+            "rocky" => "rocky",
+            "almalinux" => "alma",
+            "arch" | "archarm" | "manjaro" | "endeavouros" => "arch",
+            "alpine" => "alpine",
+            "linuxmint" => "mint",
+            "freebsd" => "freebsd",
+            id if id.starts_with("opensuse") || id == "sles" || id == "sled" => "opensuse",
+            _ => return None,
+        })
+    };
+    if let Some(id) = field("ID") {
+        if let Some(os) = from_id(&id) {
+            return Some(os.into());
+        }
+    }
+    if let Some(like) = field("ID_LIKE") {
+        if let Some(os) = like.split_whitespace().find_map(from_id) {
+            return Some(os.into());
+        }
+    }
+    if field("ID").is_some() {
+        return Some("linux".into());
+    }
+    match text.lines().map(str::trim).rfind(|l| !l.is_empty())? {
+        "Darwin" => Some("macos".into()),
+        "FreeBSD" => Some("freebsd".into()),
+        "Linux" => Some("linux".into()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn os_detection_maps_common_distros() {
+        let os = |t: &str| parse_os(t);
+        assert_eq!(
+            os("NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n\nLinux").as_deref(),
+            Some("ubuntu")
+        );
+        assert_eq!(
+            os("ID=\"centos\"\nID_LIKE=\"rhel fedora\"\n").as_deref(),
+            Some("centos")
+        );
+        assert_eq!(
+            os("ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"").as_deref(),
+            Some("rocky")
+        );
+        assert_eq!(
+            os("ID=linuxmint\nID_LIKE=\"ubuntu debian\"").as_deref(),
+            Some("mint")
+        );
+        assert_eq!(
+            os("ID=pop\nID_LIKE=\"ubuntu debian\"").as_deref(),
+            Some("ubuntu")
+        );
+        assert_eq!(
+            os("ID=opensuse-leap\nID_LIKE=\"suse opensuse\"").as_deref(),
+            Some("opensuse")
+        );
+        assert_eq!(os("ID=alpine").as_deref(), Some("alpine"));
+        assert_eq!(os("ID=somethingnew\n\nLinux").as_deref(), Some("linux"));
+        assert_eq!(os("\nDarwin\n").as_deref(), Some("macos"));
+        assert_eq!(os("\nFreeBSD\n").as_deref(), Some("freebsd"));
+        assert_eq!(os("garbage"), None);
+        assert_eq!(os(""), None);
+    }
 
     #[test]
     fn secret_debug_is_redacted() {

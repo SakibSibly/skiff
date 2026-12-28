@@ -307,3 +307,22 @@ async fn agent_auth() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn detects_the_remote_os() {
+    let e = require_env!();
+    let kh = tempfile::tempdir().unwrap().keep().join("known_hosts");
+    let (tx, _rx) = mpsc::channel(256);
+    let h = open(
+        params(&e, AuthMethod::Password(Secret::new("skiff")), &kh),
+        Ui::new(true, true),
+        tx,
+    )
+    .await
+    .unwrap();
+    // The test container is a Linux distribution, so some id must come back (not None).
+    let os = h.detect_os().await;
+    h.close();
+    assert!(os.is_some(), "no OS detected");
+    eprintln!("detected os: {os:?}");
+}
