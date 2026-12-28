@@ -12,6 +12,8 @@ Rocky, Alma and openSUSE. No account, no telemetry: nothing leaves your machine 
 
 - **Hosts**: a dedicated, always-first **Hosts** tab with a card grid (no sidebar), nested groups you fill by
   **drag and drop** (drag one or several selected hosts onto a group card or a breadcrumb; drag groups into groups),
+  an **OS icon** per host (Ubuntu, Debian, CentOS, Fedora, RHEL, Rocky, Alma, Arch, openSUSE, Alpine, Mint,
+  FreeBSD, macOS, generic Linux), detected on first connect or picked in the host dialog,
   tags, fuzzy search (`Ctrl+K`), quick connect (`user@host[:port]` + Enter),
   duplicate/edit/delete, one-way import from `~/.ssh/config`.
 - **Terminal**: xterm.js with the WebGL renderer, 256-colour/truecolour, 10,000-line scrollback, clickable URLs,
@@ -184,6 +186,11 @@ Contributions of every size are welcome: bug reports, docs, features, packaging,
 [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks CI runs and the commit conventions, and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together. Please follow the
 [Code of Conduct](CODE_OF_CONDUCT.md). Security issues go through [SECURITY.md](SECURITY.md), not public issues.
+
+## Third-party notices
+
+The operating-system icons are path data from [Simple Icons](https://simpleicons.org) (CC0-1.0). The logos
+themselves are trademarks of their respective owners and are used only to identify the operating system a host runs.
 
 ## License
 
