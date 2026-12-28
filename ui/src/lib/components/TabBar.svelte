@@ -2,6 +2,8 @@
   import { X, LayoutGrid, Sun, Moon, MonitorCog, FolderTree, Settings } from '@lucide/svelte';
   import { tabsStore } from '../stores/tabs.svelte';
   import { settings } from '../stores/settings.svelte';
+  import { hostsStore } from '../stores/hosts.svelte';
+  import OsBadge from './OsBadge.svelte';
 
   // Pointer-based reordering (HTML5 drag-and-drop is unreliable once the webview's
   // OS file-drop handling is enabled).
@@ -62,7 +64,13 @@
         onauxclick={(e) => e.button === 1 && tabsStore.close(t.id)}
         onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (tabsStore.activeId = t.id)}
       >
-        <span class="status {t.status}" title={t.status}></span>
+        <span title={t.status} class="grid">
+          <OsBadge
+            size={20}
+            os={t.params.host_id ? hostsStore.byId(t.params.host_id)?.os : null}
+            dim={t.status !== 'connected'}
+          />
+        </span>
         <span class="truncate">{t.title}</span>
         <button
           class="icon-btn close"
@@ -150,22 +158,5 @@
   .tab.active .close,
   .close:focus-visible {
     opacity: 1;
-  }
-  .status {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex: none;
-    background: var(--muted);
-  }
-  .status.connected {
-    background: var(--ok);
-  }
-  .status.connecting,
-  .status.authenticating {
-    background: var(--warn);
-  }
-  .status.disconnected {
-    background: var(--danger);
   }
 </style>

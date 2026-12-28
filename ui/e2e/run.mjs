@@ -309,6 +309,40 @@ print(n)`;
     'alpine icon on the host card (detected from /etc/os-release)',
   );
   await shot('10g-hosts-with-os-icon');
+  // Hover tools must not change the card's size (they used to re-wrap the text and flicker).
+  const cardRect = async () =>
+    s.exec(
+      `const r = [...document.querySelectorAll('[role=button]')].find((e) => e.textContent.includes('Test box')).getBoundingClientRect(); return [r.width, r.height]`,
+    );
+  const before = await cardRect();
+  await s.call('POST', '/actions', {
+    actions: [
+      {
+        type: 'pointer',
+        id: 'hv',
+        parameters: { pointerType: 'mouse' },
+        actions: [
+          {
+            type: 'pointerMove',
+            duration: 50,
+            origin: {
+              'element-6066-11e4-a52e-4f735466cecf': await s.xpath('//div[@role="button"][contains(., "Test box")]'),
+            },
+            x: 0,
+            y: 0,
+          },
+        ],
+      },
+    ],
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  const hovered = await s.exec(
+    `return [...document.querySelectorAll('[role=button]')].some((e) => e.matches(':hover') && e.textContent.includes('Test box'))`,
+  );
+  const after = await cardRect();
+  if (hovered && JSON.stringify(before) !== JSON.stringify(after))
+    throw new Error(`card size changed on hover: ${before} -> ${after}`);
+  await shot('10h-card-hovered');
 
   log('drag a host onto a group card, then back out through the breadcrumb');
   // WebKitWebDriver's synthesized mouse presses are unreliable (they are sometimes dropped), so the drag is
@@ -373,7 +407,14 @@ print(n)`;
       'palette input focused',
     );
     await s.type(await s.css('div[aria-label="Command palette"] input'), 'Connect Test box');
-    await s.chord(['Enter']);
+    // Pick the filtered result directly: a synthesized Enter is occasionally lost by WebKitWebDriver.
+    await s.waitFor(
+      () =>
+        s.exec(
+          `const o = document.querySelector('[role=option]'); if (o?.textContent.includes('Test box')) { o.click(); return true; } return false`,
+        ),
+      'palette result',
+    );
     await s.waitText('h2', 'Password required');
     await s.type(await s.css('div[role=dialog] input[type=password]'), 'skiff');
     await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Connect"]'));
