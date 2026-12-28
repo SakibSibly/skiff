@@ -294,29 +294,88 @@ print(n)`;
   console.log(`   red pixels: on=${withHl} off=${withoutHl}`);
 
   log('create a group (regression: dialog handler read stale state)');
-  await s.click(await s.css('button[aria-label="New group"]'));
+  await s.exec('document.activeElement && document.activeElement.blur()');
+  await s.chord(['Alt', '0']);
+  await s.click(await s.waitText('button', 'New group'));
   await s.type(await s.css('div[role=dialog] input'), 'lab servers');
   await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Save"]'));
-  await s.waitFor(() => s.xpath('//button[@aria-expanded][contains(., "lab servers")]'), 'new group in the sidebar');
+  await s.waitFor(() => s.xpath('//div[@role="button"][contains(., "lab servers")]'), 'new group card');
   if (await s.exec("return !!document.querySelector('[role=alert]')"))
     throw new Error('an error was shown after creating a group');
+
+  log('drag a host onto a group card, then back out through the breadcrumb');
+  // WebKitWebDriver's synthesized mouse presses are unreliable (they are sometimes dropped), so the drag is
+  // driven with the same pointer events the browser would send; hit-testing still uses the real layout.
+  const drag = async (from, to) =>
+    s.exec(
+      `const [a, b] = arguments;
+       const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+       const [x0, y0] = mid(a), [x1, y1] = mid(b);
+       const o = (x, y) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 7 });
+       a.dispatchEvent(new PointerEvent('pointerdown', o(x0, y0)));
+       window.dispatchEvent(new PointerEvent('pointermove', o(x0 + 20, y0 + 10)));
+       window.dispatchEvent(new PointerEvent('pointermove', o(x1, y1)));
+       window.dispatchEvent(new PointerEvent('pointerup', o(x1, y1)));`,
+      [{ 'element-6066-11e4-a52e-4f735466cecf': from }, { 'element-6066-11e4-a52e-4f735466cecf': to }],
+    );
+  const card = (name) => s.xpath(`//div[@role="button"][contains(., "${name}")]`);
+  // WebKitWebDriver occasionally drops a synthesized press, so a drag gets up to three attempts.
+  const dragUntil = async (from, to, done, what, prepare = async () => {}) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await prepare();
+      await drag(await from(), await to());
+      try {
+        await s.waitFor(done, what, attempt < 3 ? 2500 : 15000);
+        return;
+      } catch (e) {
+        if (attempt === 3) throw e;
+      }
+    }
+  };
+  await dragUntil(
+    () => card('Test box'),
+    () => card('lab servers'),
+    async () => (await s.text(await card('lab servers'))).includes('1 host'),
+    'group card shows 1 host after the drop',
+    async () => s.click(await s.xpath('//nav//button[contains(., "All hosts")]')),
+  );
+  if ((await s.findAll('xpath', '//div[@role="button"][contains(., "Test box")]')).length)
+    throw new Error('the host is still listed at the top level after being dropped into the group');
+  await s.click(await card('lab servers'));
+  await s.waitFor(() => card('Test box'), 'host is inside the group');
+  await dragUntil(
+    () => card('Test box'),
+    () => s.xpath('//nav//button[contains(., "All hosts")]'),
+    async () => !(await s.findAll('xpath', '//div[@role="button"][contains(., "Test box")]')).length,
+    'host left the group view',
+    async () => {
+      if (!(await s.findAll('xpath', '//nav//button[contains(., "lab servers")]')).length)
+        await s.click(await card('lab servers'));
+    },
+  );
+  await s.click(await s.xpath('//nav//button[contains(., "All hosts")]'));
+  await s.waitFor(() => card('Test box'), 'host is back at the top level');
 
   log('tab switching: Alt+1..9 (focus in the terminal, so the shell must not receive the keys)');
   const openViaPalette = async () => {
     await s.exec('document.activeElement && document.activeElement.blur()');
     await s.chord(['Control', 'Shift', 'P']);
     await s.waitCss('div[aria-label="Command palette"]');
-    await s.type(await s.css('div[aria-label="Command palette"] input'), 'Test box');
+    await s.waitFor(
+      () => s.exec('return document.activeElement?.getAttribute("aria-label") === "Command"'),
+      'palette input focused',
+    );
+    await s.type(await s.css('div[aria-label="Command palette"] input'), 'Connect Test box');
     await s.chord(['Enter']);
     await s.waitText('h2', 'Password required');
     await s.type(await s.css('div[role=dialog] input[type=password]'), 'skiff');
     await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Connect"]'));
     await s.waitFor(() => s.css('.xterm-helper-textarea'), 'xterm');
   };
-  const tabCount = () => s.exec("return document.querySelectorAll('[role=tab]').length");
+  const tabCount = () => s.exec("return document.querySelectorAll('[role=tab]:not([data-home])').length");
   const activeTab = () =>
     s.exec(
-      "return [...document.querySelectorAll('[role=tab]')].findIndex((t) => t.getAttribute('aria-selected') === 'true')",
+      "return [...document.querySelectorAll('[role=tab]:not([data-home])')].findIndex((t) => t.getAttribute('aria-selected') === 'true')",
     );
   await openViaPalette();
   await openViaPalette();
@@ -421,6 +480,9 @@ print(n)`;
     "const sel=[...document.querySelectorAll('form select')][0]; sel.value='agent'; sel.dispatchEvent(new Event('change',{bubbles:true}));",
   );
   await s.click(await s.xpath('//form//button[normalize-space(.)="Add host"]'));
+  await s.exec('document.activeElement && document.activeElement.blur()');
+  await s.chord(['Alt', '0']);
+  await s.click(await s.xpath('//nav//button[contains(., "All hosts")]'));
   const refused = await s.waitFor(() => s.xpath('//div[@role="button"][contains(., "refused")]'), 'refused host');
   await s.call('POST', '/actions', {
     actions: [
@@ -444,7 +506,7 @@ print(n)`;
   log('restart the app: settings persist');
   await s.quit();
   s = await Session.create(join(root, 'target/release/skiff'));
-  await s.waitText('h1', 'Pick a host to connect');
+  await s.waitCss('input[aria-label="Search hosts or quick connect"]');
   if ((await s.exec('return document.documentElement.dataset.theme')) !== 'light')
     throw new Error('theme did not persist');
   await s.click(await s.css('button[aria-label="Settings"]'));
