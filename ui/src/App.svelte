@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import HostsPage from './lib/components/HostsPage.svelte';
+  import OsSprite from './lib/components/OsSprite.svelte';
   import TabBar from './lib/components/TabBar.svelte';
   import Terminal from './lib/components/Terminal.svelte';
   import SftpPanel from './lib/components/SftpPanel.svelte';
@@ -283,6 +284,8 @@
 </script>
 
 <svelte:window {onkeydown} />
+
+<OsSprite />
 
 <div class="flex h-full">
   <main class="flex min-w-0 flex-1 flex-col">

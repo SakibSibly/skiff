@@ -18,7 +18,7 @@
   import { hostsStore } from '../stores/hosts.svelte';
   import { parseQuickConnect } from '../util/quick';
   import { canMoveGroup, groupPath } from '../util/groups';
-  import { OS_BY_ID, OS_LIST } from '../theme/os-icons';
+  import OsBadge from './OsBadge.svelte';
   import { moveGroup, setHostsGroup, type Host, type Group } from '../api/hosts';
 
   let {
@@ -303,16 +303,7 @@
     onkeydown={(e) => e.key === 'Enter' && onconnect(h)}
     title="Double-click to connect · Ctrl+click to select several · drag onto a group"
   >
-    {#if h.os && OS_BY_ID[h.os]}
-      {@const o = OS_BY_ID[h.os]}
-      <span class="avatar" style:background={o.color} style:color={o.fg} title={o.label}>
-        <svg width="22" height="22" fill="currentColor" aria-hidden="true"><use href="#os-{o.id}" /></svg>
-      </span>
-    {:else}
-      <span class="avatar" style:background={avatar(h)} aria-hidden="true">
-        {h.label.trim().charAt(0).toUpperCase()}
-      </span>
-    {/if}
+    <OsBadge os={h.os} letter={h.label} color={avatar(h)} />
     <div class="min-w-0 flex-1">
       <div class="truncate font-medium">{h.label}</div>
       <div class="truncate text-[13px] text-muted">
@@ -344,13 +335,6 @@
     </div>
   </div>
 {/snippet}
-
-<!-- One shared sprite: cards reference an icon with <use>, so each card adds a single tiny element. -->
-<svg width="0" height="0" style="position: absolute" aria-hidden="true">
-  {#each OS_LIST as o (o.id)}
-    <symbol id="os-{o.id}" viewBox="0 0 24 24"><path d={o.path} /></symbol>
-  {/each}
-</svg>
 
 <div class="relative flex h-full select-none flex-col" aria-label="Hosts">
   <div class="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3">

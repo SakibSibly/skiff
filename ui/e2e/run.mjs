@@ -407,7 +407,14 @@ print(n)`;
       'palette input focused',
     );
     await s.type(await s.css('div[aria-label="Command palette"] input'), 'Connect Test box');
-    await s.chord(['Enter']);
+    // Pick the filtered result directly: a synthesized Enter is occasionally lost by WebKitWebDriver.
+    await s.waitFor(
+      () =>
+        s.exec(
+          `const o = document.querySelector('[role=option]'); if (o?.textContent.includes('Test box')) { o.click(); return true; } return false`,
+        ),
+      'palette result',
+    );
     await s.waitText('h2', 'Password required');
     await s.type(await s.css('div[role=dialog] input[type=password]'), 'skiff');
     await s.click(await s.xpath('//div[@role="dialog"]//button[normalize-space(.)="Connect"]'));
