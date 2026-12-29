@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-russh = "0.66.2"
+russh = "0.67.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util"] }
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
